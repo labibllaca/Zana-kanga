@@ -42,7 +42,7 @@
 
 - [x] **Step 1: Write failing Compose UI tests** in `FullPlayerLandscapeLayoutTest.kt`. Use `DeviceConfigurationOverride.ForcedSize` with a 1000×600 dp size and a `PlaybackState` containing a fixture `NaviromTrack`. Add these tests:
   - `wideLandscapePlacesArtworkLeftOfControlsAndLyricsBelow`: assert the artwork bounds are left of the control group, the lyric preview is below both, and tapping `wide_player_play_pause` still invokes its existing callback.
-  - `wideLandscapeShowsOnlyCurrentSyncedLyric`: provide current and next `LyricLine`s and assert the current line is shown while the next line is absent from the preview; tapping the preview opens the existing `lyrics_view`.
+  - `wideLandscapeShowsOnlyCurrentSyncedLyric`: provide current and next `LyricLine`s and assert the current line is shown while the next line is absent from the preview; tapping the preview opens the existing full-lyrics screen, confirmed by its “Back to Player” action.
   - `wideLandscapeOmitsEmptyLyricPreview`: provide no lyric preview text and assert the preview row is absent.
   - `dualAudioShowsDeckInsteadOfLyricPreview`: enable Dual Audio and assert `secondary_player_deck` is shown, `wide_player_lyric_preview` is absent, and the Queue action remains displayed.
   - `shortWideWindowKeepsPlaybackAndUtilityActionsReachable`: force 600×400 dp and assert play/pause and Queue actions remain displayed.
