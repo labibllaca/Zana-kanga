@@ -2004,8 +2004,7 @@ fun FullPlayerModal(
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(20.dp))
-
+                            val artworkContent: @Composable () -> Unit = {
                             // Artwork breathing scale based on playback state
                             val artworkScale by animateFloatAsState(
                                 targetValue = if (playbackState.isPlaying) 1.0f else 0.92f,
@@ -2069,6 +2068,7 @@ fun FullPlayerModal(
                                 modifier = Modifier
                                     .size(maxArtworkSize)
                                     .aspectRatio(1f)
+                                    .then(if (widePlayerLayout) Modifier.testTag("wide_player_artwork") else Modifier)
                             ) {
                                 // Elegant line of a bigger circle framing the central play-view artwork
                                 val circleLineColor = textOnCard.copy(alpha = if (isDark) 0.22f else 0.16f)
@@ -2510,7 +2510,10 @@ fun FullPlayerModal(
                             }
                             }
 
-                            Spacer(modifier = Modifier.height(24.dp))
+                            }
+
+                            val playbackControlsContent: @Composable () -> Unit = {
+                            Spacer(modifier = Modifier.height(if (widePlayerLayout) 0.dp else 24.dp))
 
                             // Title & Artist (Full Width)
                             Column(
@@ -2629,7 +2632,10 @@ fun FullPlayerModal(
                                     shape = CircleShape,
                                     color = cardColor,
                                     border = androidx.compose.foundation.BorderStroke(2.dp, textOnCard),
-                                    modifier = Modifier.size(64.dp).clickable { onTogglePlayPause() }
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .then(if (widePlayerLayout) Modifier.testTag("wide_player_play_pause") else Modifier)
+                                        .clickable { onTogglePlayPause() }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         AnimatedContent(
@@ -2710,6 +2716,38 @@ fun FullPlayerModal(
                                 }
                             }
 
+                            }
+
+                            if (widePlayerLayout) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                        .padding(top = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier.weight(1f),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        artworkContent()
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1.6f)
+                                            .testTag("wide_player_controls"),
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        playbackControlsContent()
+                                    }
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.height(20.dp))
+                                artworkContent()
+                                playbackControlsContent()
+                            }
+
                             // Dual Audio Deck B (when enabled) OR 2-Line Lyric Preview below control buttons
                             if (isDualAudioEnabled) {
                                 val p2Device = availableOutputDevices.firstOrNull { it.id == player2DeviceId }
@@ -2733,6 +2771,47 @@ fun FullPlayerModal(
                                     onStopTrack = { onStopSecondaryTrack?.invoke() }
                                 )
                             } else if (lyricPreviewPair.first.isNotBlank()) {
+                                if (widePlayerLayout) {
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (isDark) Color(0xFF161616) else Color(0xFFF3F4F6),
+                                        border = BorderStroke(1.dp, if (isDark) Color(0xFF2E2E2E) else Color(0xFFE5E7EB)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("wide_player_lyric_preview")
+                                            .clickable {
+                                                haptics.toggle()
+                                                viewMode = PlayerViewMode.LYRICS
+                                            }
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            AnimatedContent(
+                                                targetState = lyricPreviewPair.first,
+                                                transitionSpec = {
+                                                    (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 3 })
+                                                        .togetherWith(fadeOut(tween(160)) + slideOutVertically(tween(160)) { -it / 3 })
+                                                },
+                                                label = "WideLyricPreview",
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) { currentLine ->
+                                                Text(
+                                                    text = currentLine,
+                                                    color = textOnCard,
+                                                    fontSize = 15.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
                                 Spacer(modifier = Modifier.weight(1f))
                                 Spacer(modifier = Modifier.height(14.dp))
                                 Surface(
@@ -2791,9 +2870,12 @@ fun FullPlayerModal(
                                         }
                                     }
                                 }
+                                }
                             }
 
-                    Spacer(modifier = Modifier.weight(1f))
+                    if (!widePlayerLayout) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
 
                     // Bottom Grouped & Scrollable Action Bar
                     // Bleed past the player column's 24.dp side inset so the row spans
