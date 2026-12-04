@@ -2343,7 +2343,11 @@ class AudioPlayerController(
                     emaDiff = 0.0
                 }
 
-                val tickInterval = if (isSyncActive && p1Playing && p2Playing) 100L else 250L
+                val tickInterval = PlaybackTickerPolicy.intervalMillis(
+                    syncActive = isSyncActive,
+                    primaryPlaying = p1Playing,
+                    secondaryPlaying = p2Playing
+                )
                 delay(tickInterval)
             }
         }
