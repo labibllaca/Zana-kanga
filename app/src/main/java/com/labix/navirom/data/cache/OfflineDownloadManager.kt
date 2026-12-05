@@ -1,6 +1,7 @@
 package com.labix.navirom.data.cache
 
 import android.content.Context
+import android.os.SystemClock
 import com.labix.navirom.data.local.CachedTrackDao
 import com.labix.navirom.data.local.CachedTrackEntity
 import com.labix.navirom.data.model.DownloadStatus
@@ -88,14 +89,30 @@ class OfflineDownloadManager(
                                 val buffer = ByteArray(8 * 1024)
                                 var bytesRead: Int
                                 var downloadedBytes = 0L
+                                var lastPublishedBytes = 0L
+                                var lastPublishedAtMs = SystemClock.elapsedRealtime()
 
                                 while (input.read(buffer).also { bytesRead = it } != -1) {
                                     output.write(buffer, 0, bytesRead)
                                     downloadedBytes += bytesRead
 
-                                    if (totalLength > 0) {
-                                        val progress = (downloadedBytes.toFloat() / totalLength.toFloat()).coerceIn(0f, 1f)
+                                    val nowMs = SystemClock.elapsedRealtime()
+                                    if (DownloadProgressPolicy.shouldPublish(
+                                            downloadedBytes = downloadedBytes,
+                                            totalBytes = totalLength,
+                                            lastPublishedBytes = lastPublishedBytes,
+                                            nowMs = nowMs,
+                                            lastPublishedAtMs = lastPublishedAtMs
+                                        )
+                                    ) {
+                                        val progress = if (totalLength > 0L) {
+                                            (downloadedBytes.toFloat() / totalLength.toFloat()).coerceIn(0f, 1f)
+                                        } else {
+                                            0.5f
+                                        }
                                         _downloadProgressMap.update { it + (track.id to progress) }
+                                        lastPublishedBytes = downloadedBytes
+                                        lastPublishedAtMs = nowMs
                                     }
                                 }
                                 output.flush()
