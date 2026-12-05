@@ -30,6 +30,7 @@ class OfflineDownloadManager(
     private val okHttpClient: OkHttpClient = HttpClientProvider.client
 ) {
     private val scope = CoroutineScope(Dispatchers.IO)
+    private val downloadWorkLimiter = DownloadWorkLimiter(maxConcurrent = 2)
 
     private val _downloadStatusMap = MutableStateFlow<Map<String, DownloadStatus>>(emptyMap())
     val downloadStatusMap: StateFlow<Map<String, DownloadStatus>> = _downloadStatusMap.asStateFlow()
@@ -64,81 +65,83 @@ class OfflineDownloadManager(
         }
 
         scope.launch {
-            _downloadStatusMap.update { it + (track.id to DownloadStatus.DOWNLOADING) }
-            _downloadProgressMap.update { it + (track.id to 0.05f) }
+            downloadWorkLimiter.run {
+                _downloadStatusMap.update { it + (track.id to DownloadStatus.DOWNLOADING) }
+                _downloadProgressMap.update { it + (track.id to 0.05f) }
 
-            val targetFile = getLocalFileForTrack(track.id)
-            val tempFile = File(cacheDir, "${targetFile.name}.tmp")
+                val targetFile = getLocalFileForTrack(track.id)
+                val tempFile = File(cacheDir, "${targetFile.name}.tmp")
 
-            try {
-                val request = Request.Builder().url(track.streamUrl).build()
-                okHttpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        _downloadStatusMap.update { it + (track.id to DownloadStatus.FAILED) }
-                        return@launch
-                    }
+                try {
+                    val request = Request.Builder().url(track.streamUrl).build()
+                    okHttpClient.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            _downloadStatusMap.update { it + (track.id to DownloadStatus.FAILED) }
+                            return@run
+                        }
 
-                    val body = response.body ?: throw IllegalStateException("Empty audio body")
-                    val totalLength = body.contentLength()
+                        val body = response.body ?: throw IllegalStateException("Empty audio body")
+                        val totalLength = body.contentLength()
 
-                    body.byteStream().use { input ->
-                        FileOutputStream(tempFile).use { output ->
-                            val buffer = ByteArray(8 * 1024)
-                            var bytesRead: Int
-                            var downloadedBytes = 0L
+                        body.byteStream().use { input ->
+                            FileOutputStream(tempFile).use { output ->
+                                val buffer = ByteArray(8 * 1024)
+                                var bytesRead: Int
+                                var downloadedBytes = 0L
 
-                            while (input.read(buffer).also { bytesRead = it } != -1) {
-                                output.write(buffer, 0, bytesRead)
-                                downloadedBytes += bytesRead
+                                while (input.read(buffer).also { bytesRead = it } != -1) {
+                                    output.write(buffer, 0, bytesRead)
+                                    downloadedBytes += bytesRead
 
-                                if (totalLength > 0) {
-                                    val progress = (downloadedBytes.toFloat() / totalLength.toFloat()).coerceIn(0f, 1f)
-                                    _downloadProgressMap.update { it + (track.id to progress) }
+                                    if (totalLength > 0) {
+                                        val progress = (downloadedBytes.toFloat() / totalLength.toFloat()).coerceIn(0f, 1f)
+                                        _downloadProgressMap.update { it + (track.id to progress) }
+                                    }
                                 }
+                                output.flush()
                             }
-                            output.flush()
                         }
                     }
-                }
 
-                if (tempFile.exists() && tempFile.length() > 0) {
-                    if (targetFile.exists()) targetFile.delete()
-                    tempFile.renameTo(targetFile)
+                    if (tempFile.exists() && tempFile.length() > 0) {
+                        if (targetFile.exists()) targetFile.delete()
+                        tempFile.renameTo(targetFile)
 
-                    val entity = CachedTrackEntity(
-                        id = track.id,
-                        title = track.title,
-                        artist = track.artist,
-                        artistId = track.artistId,
-                        album = track.album,
-                        albumId = track.albumId,
-                        durationSeconds = track.durationSeconds,
-                        coverArtUrl = track.coverArtUrl,
-                        localFilePath = targetFile.absolutePath,
-                        cachedAtTimestamp = System.currentTimeMillis(),
-                        fileSizeBytes = targetFile.length(),
-                        bitRate = track.bitRate,
-                        format = track.suffix,
-                        year = track.year,
-                        genre = track.genre
+                        val entity = CachedTrackEntity(
+                            id = track.id,
+                            title = track.title,
+                            artist = track.artist,
+                            artistId = track.artistId,
+                            album = track.album,
+                            albumId = track.albumId,
+                            durationSeconds = track.durationSeconds,
+                            coverArtUrl = track.coverArtUrl,
+                            localFilePath = targetFile.absolutePath,
+                            cachedAtTimestamp = System.currentTimeMillis(),
+                            fileSizeBytes = targetFile.length(),
+                            bitRate = track.bitRate,
+                            format = track.suffix,
+                            year = track.year,
+                            genre = track.genre
+                        )
+                        cachedTrackDao.insertCachedTrack(entity)
+
+                        _downloadStatusMap.update { it + (track.id to DownloadStatus.DOWNLOADED) }
+                        _downloadProgressMap.update { it + (track.id to 1.0f) }
+                    } else {
+                        _downloadStatusMap.update { it + (track.id to DownloadStatus.FAILED) }
+                    }
+                } catch (e: Exception) {
+                    AppDiagnostics.logError(
+                        errorCode = DiagnosticCodes.CACHE_DOWNLOAD_FAIL_501,
+                        tag = "OfflineDownload",
+                        message = "Failed to download track '${track.title}': ${e.message}",
+                        throwable = e,
+                        contextInfo = "TrackID: ${track.id}, URL: ${track.streamUrl}"
                     )
-                    cachedTrackDao.insertCachedTrack(entity)
-
-                    _downloadStatusMap.update { it + (track.id to DownloadStatus.DOWNLOADED) }
-                    _downloadProgressMap.update { it + (track.id to 1.0f) }
-                } else {
+                    tempFile.delete()
                     _downloadStatusMap.update { it + (track.id to DownloadStatus.FAILED) }
                 }
-            } catch (e: Exception) {
-                AppDiagnostics.logError(
-                    errorCode = DiagnosticCodes.CACHE_DOWNLOAD_FAIL_501,
-                    tag = "OfflineDownload",
-                    message = "Failed to download track '${track.title}': ${e.message}",
-                    throwable = e,
-                    contextInfo = "TrackID: ${track.id}, URL: ${track.streamUrl}"
-                )
-                tempFile.delete()
-                _downloadStatusMap.update { it + (track.id to DownloadStatus.FAILED) }
             }
         }
     }
