@@ -1038,6 +1038,7 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
     fun selectArtist(artistId: String?) {
         _selectedArtistId.value = artistId
         if (artistId != null) {
+            _selectedAlbumId.value = null
             loadArtistDetails(artistId)
         } else {
             _currentArtist.value = null
@@ -1050,6 +1051,14 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             _isLoadingArtistDetails.value = true
             try {
+                val localDetails = LocalArtistCatalog.find(artistId, _localTracks.value)
+                if (localDetails != null) {
+                    _currentArtist.value = localDetails.artist
+                    _currentArtistAlbums.value = localDetails.albums
+                    _currentArtistSongs.value = localDetails.songs
+                    return@launch
+                }
+
                 // 1. Get artist info & albums
                 val res = subsonicClient.getArtistDetails(artistId)
                 res.onSuccess { (artist, albums) ->
@@ -2122,6 +2131,16 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
 
     fun loadAlbumDetails(albumId: String) {
         viewModelScope.launch {
+            val localArtistAlbum = _currentArtistAlbums.value.firstOrNull {
+                it.id == albumId && it.id.startsWith("local_artist_album:")
+            }
+            if (localArtistAlbum != null) {
+                _currentAlbumTracks.value = TrackOrderingHelper.sortAlbumTracks(
+                    _currentArtistSongs.value.filter { it.album.equals(localArtistAlbum.name, ignoreCase = true) }
+                )
+                return@launch
+            }
+
             val res = subsonicClient.getAlbumDetails(albumId)
             res.onSuccess { (_, tracks) ->
                 _currentAlbumTracks.value = TrackOrderingHelper.sortAlbumTracks(tracks)

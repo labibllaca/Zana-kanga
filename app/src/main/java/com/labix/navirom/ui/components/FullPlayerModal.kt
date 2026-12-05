@@ -65,6 +65,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.labix.navirom.data.local.LocalArtistCatalog
 import com.labix.navirom.data.model.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
@@ -1124,9 +1125,7 @@ fun FullPlayerModal(
 
         // Multi-artist selection popup
         val artistList = remember(track.artist) {
-            track.artist.split(Regex("[,&/]|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bwith\\b", RegexOption.IGNORE_CASE))
-                .map { it.trim() }
-                .filter { it.isNotBlank() }
+            LocalArtistCatalog.artistNames(track.artist)
         }
 
         // Audio Output Routing Dialog (Bluetooth & Device Selection + Sync Control)
@@ -1750,7 +1749,7 @@ fun FullPlayerModal(
                                     .fillMaxWidth()
                                     .clickable {
                                         showArtistsDialog = false
-                                        onArtistClick?.invoke(if (track.artistId.isNotBlank()) track.artistId else artistName)
+                                        onArtistClick?.invoke(LocalArtistCatalog.artistLookupKey(track, artistName))
                                     }
                             ) {
                                 Row(
@@ -2018,6 +2017,7 @@ fun FullPlayerModal(
 
                             // Artwork with vinyl effect - vinyl rotates cleanly without overlaid text
                             val artworkShape = if (isVinylEffectEnabled) CircleShape else RoundedCornerShape(32.dp)
+                            val artworkProgressShape = ArtworkProgressShapePolicy.shape(isVinylEffectEnabled)
 
                             // Vinyl blur calculation: blurry in the first 10 seconds AND slowly gets blurry in the last 10 seconds of playback
                             val startBlurFactor = if (currentPosMs < 10_000L) {
@@ -2044,7 +2044,7 @@ fun FullPlayerModal(
 
                             // Bigger circle line breathing pulse when music is actively playing
                             val infiniteCircleTransition = rememberInfiniteTransition(label = "biggerCirclePulse")
-                            val circlePulseScale by if (playbackState.isPlaying) {
+                            val circlePulseScale by if (playbackState.isPlaying && artworkProgressShape == ArtworkProgressShape.CIRCULAR) {
                                 infiniteCircleTransition.animateFloat(
                                     initialValue = 1.0f,
                                     targetValue = 1.028f,
@@ -2074,97 +2074,100 @@ fun FullPlayerModal(
                                 val circleLineColor = textOnCard.copy(alpha = if (isDark) 0.22f else 0.16f)
                                 val circleSubtleHaloColor = textOnCard.copy(alpha = if (isDark) 0.08f else 0.05f)
                                 val progressLineColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                                val squareProgressColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.95f)
                                 val accentDotColor = textOnCard
 
-                                Canvas(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .graphicsLayer {
-                                            scaleX = circlePulseScale
-                                            scaleY = circlePulseScale
-                                        }
-                                ) {
-                                    val centerOffset = Offset(size.width / 2f, size.height / 2f)
-                                    val baseRadius = (size.minDimension / 2f)
-                                    // Radius for the line of a bigger circle
-                                    val ringRadius = baseRadius + 15.dp.toPx()
-                                    val outerHaloRadius = ringRadius + 6.dp.toPx()
+                                if (artworkProgressShape == ArtworkProgressShape.CIRCULAR) {
+                                    Canvas(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .graphicsLayer {
+                                                scaleX = circlePulseScale
+                                                scaleY = circlePulseScale
+                                            }
+                                    ) {
+                                        val centerOffset = Offset(size.width / 2f, size.height / 2f)
+                                        val baseRadius = (size.minDimension / 2f)
+                                        // Radius for the line of a bigger circle
+                                        val ringRadius = baseRadius + 15.dp.toPx()
+                                        val outerHaloRadius = ringRadius + 6.dp.toPx()
 
-                                    // 1. Ultra-subtle outer ambient dash orbit ring
-                                    drawCircle(
-                                        color = circleSubtleHaloColor,
-                                        radius = outerHaloRadius,
-                                        center = centerOffset,
-                                        style = Stroke(
-                                            width = 1.dp.toPx(),
-                                            pathEffect = PathEffect.dashPathEffect(
-                                                floatArrayOf(4.dp.toPx(), 10.dp.toPx()),
-                                                0f
+                                        // 1. Ultra-subtle outer ambient dash orbit ring
+                                        drawCircle(
+                                            color = circleSubtleHaloColor,
+                                            radius = outerHaloRadius,
+                                            center = centerOffset,
+                                            style = Stroke(
+                                                width = 1.dp.toPx(),
+                                                pathEffect = PathEffect.dashPathEffect(
+                                                    floatArrayOf(4.dp.toPx(), 10.dp.toPx()),
+                                                    0f
+                                                )
                                             )
                                         )
-                                    )
 
-                                    // 2. Line of the bigger circle
-                                    drawCircle(
-                                        color = circleLineColor,
-                                        radius = ringRadius,
-                                        center = centerOffset,
-                                        style = Stroke(width = 1.5.dp.toPx())
-                                    )
-
-                                    // 3. Four cardinal micro-notch / tick indicators (12, 3, 6, 9 o'clock)
-                                    val tickLength = 5.dp.toPx()
-                                    for (i in 0 until 4) {
-                                        val angleDeg = i * 90f
-                                        val rad = Math.toRadians(angleDeg.toDouble())
-                                        val cosVal = Math.cos(rad).toFloat()
-                                        val sinVal = Math.sin(rad).toFloat()
-                                        val startX = centerOffset.x + (ringRadius - tickLength / 2f) * cosVal
-                                        val startY = centerOffset.y + (ringRadius - tickLength / 2f) * sinVal
-                                        val endX = centerOffset.x + (ringRadius + tickLength / 2f) * cosVal
-                                        val endY = centerOffset.y + (ringRadius + tickLength / 2f) * sinVal
-                                        drawLine(
-                                            color = circleLineColor.copy(alpha = if (isDark) 0.40f else 0.28f),
-                                            start = Offset(startX, startY),
-                                            end = Offset(endX, endY),
-                                            strokeWidth = 1.5.dp.toPx(),
-                                            cap = StrokeCap.Round
-                                        )
-                                    }
-
-                                    // 4. Smooth glowing progress arc along the bigger circle line
-                                    if (currentTrackProgress > 0.001f) {
-                                        val arcRect = androidx.compose.ui.geometry.Rect(
+                                        // 2. Line of the bigger circle
+                                        drawCircle(
+                                            color = circleLineColor,
+                                            radius = ringRadius,
                                             center = centerOffset,
-                                            radius = ringRadius
-                                        )
-                                        drawArc(
-                                            color = progressLineColor,
-                                            startAngle = -90f,
-                                            sweepAngle = currentTrackProgress * 360f,
-                                            useCenter = false,
-                                            topLeft = arcRect.topLeft,
-                                            size = arcRect.size,
-                                            style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                                            style = Stroke(width = 1.5.dp.toPx())
                                         )
 
-                                        // 5. Glowing orbital bead / needle tip at current playback position
-                                        val progressAngleRad = Math.toRadians((-90f + currentTrackProgress * 360f).toDouble())
-                                        val tipX = centerOffset.x + ringRadius * Math.cos(progressAngleRad).toFloat()
-                                        val tipY = centerOffset.y + ringRadius * Math.sin(progressAngleRad).toFloat()
+                                        // 3. Four cardinal micro-notch / tick indicators (12, 3, 6, 9 o'clock)
+                                        val tickLength = 5.dp.toPx()
+                                        for (i in 0 until 4) {
+                                            val angleDeg = i * 90f
+                                            val rad = Math.toRadians(angleDeg.toDouble())
+                                            val cosVal = Math.cos(rad).toFloat()
+                                            val sinVal = Math.sin(rad).toFloat()
+                                            val startX = centerOffset.x + (ringRadius - tickLength / 2f) * cosVal
+                                            val startY = centerOffset.y + (ringRadius - tickLength / 2f) * sinVal
+                                            val endX = centerOffset.x + (ringRadius + tickLength / 2f) * cosVal
+                                            val endY = centerOffset.y + (ringRadius + tickLength / 2f) * sinVal
+                                            drawLine(
+                                                color = circleLineColor.copy(alpha = if (isDark) 0.40f else 0.28f),
+                                                start = Offset(startX, startY),
+                                                end = Offset(endX, endY),
+                                                strokeWidth = 1.5.dp.toPx(),
+                                                cap = StrokeCap.Round
+                                            )
+                                        }
 
-                                        // Soft aura around tip
-                                        drawCircle(
-                                            color = progressLineColor.copy(alpha = 0.35f),
-                                            radius = 5.5.dp.toPx(),
-                                            center = Offset(tipX, tipY)
-                                        )
-                                        // Crisp bead center
-                                        drawCircle(
-                                            color = accentDotColor,
-                                            radius = 3.dp.toPx(),
-                                            center = Offset(tipX, tipY)
-                                        )
+                                        // 4. Smooth glowing progress arc along the bigger circle line
+                                        if (currentTrackProgress > 0.001f) {
+                                            val arcRect = androidx.compose.ui.geometry.Rect(
+                                                center = centerOffset,
+                                                radius = ringRadius
+                                            )
+                                            drawArc(
+                                                color = progressLineColor,
+                                                startAngle = -90f,
+                                                sweepAngle = currentTrackProgress * 360f,
+                                                useCenter = false,
+                                                topLeft = arcRect.topLeft,
+                                                size = arcRect.size,
+                                                style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                                            )
+
+                                            // 5. Glowing orbital bead / needle tip at current playback position
+                                            val progressAngleRad = Math.toRadians((-90f + currentTrackProgress * 360f).toDouble())
+                                            val tipX = centerOffset.x + ringRadius * Math.cos(progressAngleRad).toFloat()
+                                            val tipY = centerOffset.y + ringRadius * Math.sin(progressAngleRad).toFloat()
+
+                                            // Soft aura around tip
+                                            drawCircle(
+                                                color = progressLineColor.copy(alpha = 0.35f),
+                                                radius = 5.5.dp.toPx(),
+                                                center = Offset(tipX, tipY)
+                                            )
+                                            // Crisp bead center
+                                            drawCircle(
+                                                color = accentDotColor,
+                                                radius = 3.dp.toPx(),
+                                                center = Offset(tipX, tipY)
+                                            )
+                                        }
                                     }
                                 }
 
@@ -2412,6 +2415,57 @@ fun FullPlayerModal(
                                         )
                                 )
 
+                                if (artworkProgressShape == ArtworkProgressShape.ROUNDED_RECTANGLE) {
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val strokeWidth = 2.5.dp.toPx()
+                                        val inset = strokeWidth / 2f + 2.dp.toPx()
+                                        val outline = androidx.compose.ui.graphics.Path().apply {
+                                            addRoundRect(
+                                                androidx.compose.ui.geometry.RoundRect(
+                                                    androidx.compose.ui.geometry.Rect(
+                                                        inset,
+                                                        inset,
+                                                        size.width - inset,
+                                                        size.height - inset
+                                                    ),
+                                                    androidx.compose.ui.geometry.CornerRadius(28.dp.toPx())
+                                                )
+                                            )
+                                        }
+                                        val pathMeasure = androidx.compose.ui.graphics.PathMeasure().apply {
+                                            setPath(outline, forceClosed = false)
+                                        }
+
+                                        drawPath(
+                                            path = outline,
+                                            color = progressLineColor.copy(alpha = 0.28f),
+                                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeWidth)
+                                        )
+
+                                        val segmentLength = ArtworkProgressShapePolicy.segmentLength(
+                                            currentTrackProgress,
+                                            pathMeasure.length
+                                        )
+                                        if (segmentLength > 0f) {
+                                            val progressPath = androidx.compose.ui.graphics.Path()
+                                            pathMeasure.getSegment(
+                                                startDistance = 0f,
+                                                stopDistance = segmentLength,
+                                                destination = progressPath,
+                                                startWithMoveTo = true
+                                            )
+                                            drawPath(
+                                                path = progressPath,
+                                                color = squareProgressColor,
+                                                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                                    width = strokeWidth,
+                                                    cap = StrokeCap.Round
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+
                                 // Soft diffused scrim that unblurs steadily in the first 10 seconds for the vinyl image
                                 if (isVinylEffectEnabled && vinylBlurFactor > 0.01f) {
                                     Box(
@@ -2547,7 +2601,7 @@ fun FullPlayerModal(
                                                 if (artistList.size > 1) {
                                                     showArtistsDialog = true
                                                 } else {
-                                                    onArtistClick?.invoke(if (track.artistId.isNotBlank()) track.artistId else track.artist)
+                                                    onArtistClick?.invoke(LocalArtistCatalog.artistLookupKey(track, track.artist))
                                                 }
                                             }
                                         )
@@ -2848,7 +2902,7 @@ fun FullPlayerModal(
                                         if (artistList.size > 1) {
                                             showArtistsDialog = true
                                         } else {
-                                            onArtistClick?.invoke(if (track.artistId.isNotBlank()) track.artistId else track.artist)
+                                            onArtistClick?.invoke(LocalArtistCatalog.artistLookupKey(track, track.artist))
                                         }
                                     },
                                     modifier = Modifier.size(38.dp)
@@ -3441,7 +3495,7 @@ private fun FullPlayerLyricsView(
                                         text = { Text("Go to Artist") },
                                         onClick = {
                                             showMenu = false
-                                            onArtistClick?.invoke(if (track.artistId.isNotBlank()) track.artistId else track.artist)
+                                            onArtistClick?.invoke(LocalArtistCatalog.artistLookupKey(track, track.artist))
                                         },
                                         leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) }
                                     )
