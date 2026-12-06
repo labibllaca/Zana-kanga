@@ -23,6 +23,12 @@ object NaviromStrings {
         return map[key] ?: englishStrings[key] ?: formatFallbackKey(key)
     }
 
+    internal fun contains(key: String, language: AppLanguage): Boolean = when (language) {
+        AppLanguage.GERMAN -> germanStrings.containsKey(key)
+        AppLanguage.ALBANIAN -> albanianStrings.containsKey(key)
+        AppLanguage.ENGLISH -> englishStrings.containsKey(key)
+    }
+
     private fun formatFallbackKey(key: String): String {
         if (!key.contains("_")) return key
         return key.split("_")
@@ -155,6 +161,16 @@ object NaviromStrings {
         "sort_duration" to "Duration",
         "sort_recent" to "Recently Added",
         "sort_artist" to "Artist",
+        "sort_control" to "Sort current list",
+        "sort_oldest" to "Oldest added",
+        "sort_name_desc" to "Name (Z-A)",
+        "sort_duration_longest" to "Longest first",
+        "sort_duration_shortest" to "Shortest first",
+        "local_tab_folders" to "Folders",
+        "local_files_search_hint" to "Search local files…",
+        "local_no_songs" to "No local songs found",
+        "local_no_albums" to "No local albums found",
+        "local_no_artists" to "No local artists found",
         "shake_detected_toast" to "Shake detected! Playing random track from %s",
 
         // Deck Actions & General Actions
@@ -642,6 +658,16 @@ object NaviromStrings {
         "sort_duration" to "Kohëzgjatja",
         "sort_recent" to "Shtuar së fundi",
         "sort_artist" to "Artisti",
+        "sort_control" to "Rendit listën aktuale",
+        "sort_oldest" to "Shtuar më herët",
+        "sort_name_desc" to "Emri (Z-A)",
+        "sort_duration_longest" to "Më të gjatat së pari",
+        "sort_duration_shortest" to "Më të shkurtrat së pari",
+        "local_tab_folders" to "Dosjet",
+        "local_files_search_hint" to "Kërko në skedarët lokalë…",
+        "local_no_songs" to "Nuk u gjetën këngë lokale",
+        "local_no_albums" to "Nuk u gjetën albume lokale",
+        "local_no_artists" to "Nuk u gjetën artistë lokalë",
         "shake_detected_toast" to "Lëkundje e zbuluar! Po luhet këngë e rastësishme nga %s",
 
         // Deck Actions & General Actions
@@ -1129,6 +1155,16 @@ object NaviromStrings {
         "sort_duration" to "Dauer",
         "sort_recent" to "Zuletzt hinzugefügt",
         "sort_artist" to "Künstler",
+        "sort_control" to "Aktuelle Liste sortieren",
+        "sort_oldest" to "Älteste zuerst",
+        "sort_name_desc" to "Name (Z-A)",
+        "sort_duration_longest" to "Längste zuerst",
+        "sort_duration_shortest" to "Kürzeste zuerst",
+        "local_tab_folders" to "Ordner",
+        "local_files_search_hint" to "Lokale Dateien durchsuchen…",
+        "local_no_songs" to "Keine lokalen Titel gefunden",
+        "local_no_albums" to "Keine lokalen Alben gefunden",
+        "local_no_artists" to "Keine lokalen Künstler gefunden",
         "shake_detected_toast" to "Schütteln erkannt! Spiele zufälligen Titel aus %s",
 
         // Deck Actions & General Actions
