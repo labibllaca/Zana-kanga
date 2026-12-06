@@ -10,6 +10,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+internal fun resolveDateAddedSeconds(mediaStoreSeconds: Long, lastModifiedMillis: Long): Long =
+    if (mediaStoreSeconds > 0L) mediaStoreSeconds
+    else (lastModifiedMillis / 1000L).coerceAtLeast(0L)
+
 data class LocalMusicFolder(
     val id: String,
     val name: String,
@@ -60,7 +64,8 @@ class LocalAudioRepository(private val context: Context) {
             MediaStore.Audio.Media.YEAR,
             MediaStore.Audio.Media.TRACK,
             MediaStore.Audio.Media.DATA,
-            MediaStore.Audio.Media.SIZE
+            MediaStore.Audio.Media.SIZE,
+            MediaStore.Audio.Media.DATE_ADDED
         )
 
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
@@ -79,6 +84,7 @@ class LocalAudioRepository(private val context: Context) {
                 val trackColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
                 val dataColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
                 val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+                val dateAddedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
 
                 val albumArtBaseUri = Uri.parse("content://media/external/audio/albumart")
 
@@ -92,6 +98,7 @@ class LocalAudioRepository(private val context: Context) {
                     val trackNum = cursor.getInt(trackColumn)
                     val filePath = cursor.getString(dataColumn) ?: ""
                     val size = cursor.getLong(sizeColumn)
+                    val mediaStoreDateAdded = cursor.getLong(dateAddedColumn)
                     val albumId = cursor.getLong(albumIdColumn)
 
                     val file = try { if (filePath.isNotBlank()) File(filePath) else null } catch (e: Exception) { null }
@@ -137,7 +144,11 @@ class LocalAudioRepository(private val context: Context) {
                             suffix = suffix,
                             trackNumber = if (trackNum > 0) trackNum else null,
                             isCached = true,
-                            sizeBytes = size
+                            sizeBytes = size,
+                            dateAddedSeconds = resolveDateAddedSeconds(
+                                mediaStoreDateAdded,
+                                file?.lastModified() ?: 0L
+                            )
                         )
                     )
                 }
@@ -177,7 +188,8 @@ class LocalAudioRepository(private val context: Context) {
                                     path = audioFile.absolutePath,
                                     suffix = suffix,
                                     isCached = true,
-                                    sizeBytes = audioFile.length()
+                                    sizeBytes = audioFile.length(),
+                                    dateAddedSeconds = resolveDateAddedSeconds(0L, audioFile.lastModified())
                                 )
                             )
                         }
