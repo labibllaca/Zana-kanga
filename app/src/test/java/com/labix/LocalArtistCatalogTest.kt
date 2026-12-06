@@ -55,6 +55,13 @@ class LocalArtistCatalogTest {
         assertEquals("server-artist-42", LocalArtistCatalog.artistLookupKey(remote, "Artist A"))
     }
 
+    @Test
+    fun findAcceptsLocalArtistId() {
+        val tracks = listOf(localTrack(id = "local_1", title = "Song A", artist = "Artist A", album = "Album One"))
+
+        assertEquals(1, LocalArtistCatalog.find("local_artist:artist a", tracks)?.songs?.size)
+    }
+
     private fun localTrack(id: String, title: String, artist: String, album: String) = NaviromTrack(
         id = id,
         title = title,

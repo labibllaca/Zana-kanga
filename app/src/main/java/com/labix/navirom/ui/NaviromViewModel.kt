@@ -24,6 +24,7 @@ import com.labix.navirom.player.wlan.*
 import com.labix.navirom.update.AppUpdateInfo
 import com.labix.navirom.update.UpdateManager
 import com.labix.navirom.update.UpdateState
+import com.labix.navirom.ui.util.LocalLibrarySort
 import com.labix.navirom.ui.util.TrackOrderingHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -2128,6 +2129,12 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
 
     fun loadAlbumDetails(albumId: String) {
         viewModelScope.launch {
+            val localAlbumTracks = LocalLibrarySort.tracksForAlbum(_localTracks.value, albumId)
+            if (localAlbumTracks.isNotEmpty()) {
+                _currentAlbumTracks.value = TrackOrderingHelper.sortAlbumTracks(localAlbumTracks)
+                return@launch
+            }
+
             val localArtistAlbum = _currentArtistAlbums.value.firstOrNull {
                 it.id == albumId && it.id.startsWith("local_artist_album:")
             }

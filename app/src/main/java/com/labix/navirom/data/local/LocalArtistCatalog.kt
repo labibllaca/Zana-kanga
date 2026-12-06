@@ -26,7 +26,7 @@ internal object LocalArtistCatalog {
         }
 
     fun find(artistName: String, tracks: List<NaviromTrack>): LocalArtistDetails? {
-        val name = artistName.trim()
+        val name = artistName.trim().removePrefix("local_artist:").trim()
         if (name.isEmpty()) return null
 
         val songs = tracks
