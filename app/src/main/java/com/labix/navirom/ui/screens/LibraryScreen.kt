@@ -2848,7 +2848,7 @@ private fun GreetingHeader(
 }
 
 @Composable
-private fun EditorialSubTabItem(
+internal fun EditorialSubTabItem(
     title: String,
     isSelected: Boolean,
     onClick: () -> Unit,
@@ -2888,7 +2888,7 @@ private fun EditorialSubTabItem(
 
 /** Bottom action bar shown while long-press multi-select is active in Albums or Songs. */
 @Composable
-private fun SelectionActionBar(
+internal fun SelectionActionBar(
     count: Int,
     allSelected: Boolean,
     onCancel: () -> Unit,
