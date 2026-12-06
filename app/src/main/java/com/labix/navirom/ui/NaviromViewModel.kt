@@ -53,13 +53,10 @@ enum class NaviromTab {
 
 enum class LibrarySubTab {
     OVERVIEW,
-    SONGS,
-    ALBUMS,
-    ARTISTS,
+    LIBRARIES,
     NEWEST,
     QUICK_MIX,
     RECENT,
-    LIBRARIES,
     GENRES
 }
 

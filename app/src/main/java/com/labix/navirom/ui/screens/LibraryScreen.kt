@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.navigationBarsPadding
-import kotlinx.coroutines.delay
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +31,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,7 +61,11 @@ import com.labix.navirom.ui.components.ArtistCard
 import com.labix.navirom.ui.components.SleekFeatureCard
 import com.labix.navirom.ui.components.SongAlbumCover
 import com.labix.navirom.ui.components.TrackListItem
+import com.labix.navirom.ui.util.LocalFilesSubTab
+import com.labix.navirom.ui.util.LocalSortOrder
+import com.labix.navirom.ui.util.defaultSortOrder
 import com.labix.navirom.ui.util.rememberNaviromHaptics
+import com.labix.navirom.ui.util.sortOptions
 import com.labix.ui.theme.*
 
 import com.labix.navirom.ui.components.ArtistDetailView
@@ -203,75 +207,36 @@ fun LibraryScreen(
     }
 
     var showFolderSwitcherDialog by remember { mutableStateOf(false) }
-    var librarySearchQuery by remember { mutableStateOf("") }
     var sourceFilter by remember { mutableStateOf(LibrarySourceFilter.ALL) }
+
+    var localSearchQuery by rememberSaveable { mutableStateOf("") }
+    var localSubTab by rememberSaveable { mutableStateOf(LocalFilesSubTab.FOLDERS) }
+    var localFolderSort by rememberSaveable { mutableStateOf(LocalFilesSubTab.FOLDERS.defaultSortOrder()) }
+    var localSongSort by rememberSaveable { mutableStateOf(LocalFilesSubTab.SONGS.defaultSortOrder()) }
+    var localAlbumSort by rememberSaveable { mutableStateOf(LocalFilesSubTab.ALBUMS.defaultSortOrder()) }
+    var localArtistSort by rememberSaveable { mutableStateOf(LocalFilesSubTab.ARTISTS.defaultSortOrder()) }
+    val activeLocalFolderCount = remember(localFolders, disabledLocalFolderIds) {
+        localFolders.count { it.tracks.isNotEmpty() && !disabledLocalFolderIds.contains(it.id) }
+    }
+    val activeLocalSort = when (localSubTab) {
+        LocalFilesSubTab.FOLDERS -> localFolderSort
+        LocalFilesSubTab.SONGS -> localSongSort
+        LocalFilesSubTab.ALBUMS -> localAlbumSort
+        LocalFilesSubTab.ARTISTS -> localArtistSort
+    }
+    fun setActiveLocalSort(order: LocalSortOrder) {
+        when (localSubTab) {
+            LocalFilesSubTab.FOLDERS -> localFolderSort = order
+            LocalFilesSubTab.SONGS -> localSongSort = order
+            LocalFilesSubTab.ALBUMS -> localAlbumSort = order
+            LocalFilesSubTab.ARTISTS -> localArtistSort = order
+        }
+    }
 
     // Hoisted above the album/artist detail branches so the scroll position of the
     // library lists survives opening a detail view and coming back.
     val overviewListState = rememberLazyListState()
     val newestListState = rememberLazyListState()
-    val albumsGridState = rememberLazyGridState()
-    val artistsGridState = rememberLazyGridState()
-    val songsListState = rememberLazyListState()
-
-    // Long-press multi-select state. Albums, songs and artists have independent
-    // selections; all are cleared when switching sub-tabs or on back.
-    var isAlbumSelectionMode by remember { mutableStateOf(false) }
-    var selectedAlbumIds by remember { mutableStateOf(emptySet<String>()) }
-    var isSongSelectionMode by remember { mutableStateOf(false) }
-    var selectedSongIds by remember { mutableStateOf(emptySet<String>()) }
-    var isArtistSelectionMode by remember { mutableStateOf(false) }
-    var selectedArtistIds by remember { mutableStateOf(emptySet<String>()) }
-
-    // One-shot "wave" when selection starts: only the items that are on screen at
-    // that moment are allowed to animate, capturing their keys once so scrolling
-    // afterwards doesn't trigger late waves.
-    var rippleTrigger by remember { mutableStateOf(0L) }
-    var rippleOriginIndex by remember { mutableStateOf(-1) }
-    var rippleVisibleIds by remember { mutableStateOf(emptySet<String>()) }
-
-    fun resetRipple() {
-        rippleTrigger = 0L
-        rippleOriginIndex = -1
-        rippleVisibleIds = emptySet()
-    }
-
-    fun clearArtistSelection() {
-        isArtistSelectionMode = false
-        selectedArtistIds = emptySet()
-        resetRipple()
-    }
-
-    fun clearAlbumSelection() {
-        isAlbumSelectionMode = false
-        selectedAlbumIds = emptySet()
-        resetRipple()
-    }
-
-    fun clearSongSelection() {
-        isSongSelectionMode = false
-        selectedSongIds = emptySet()
-        resetRipple()
-    }
-
-    LaunchedEffect(rippleTrigger) {
-        if (rippleTrigger != 0L) {
-            delay(4400)
-            resetRipple()
-        }
-    }
-
-    LaunchedEffect(subTab) {
-        clearAlbumSelection()
-        clearSongSelection()
-        clearArtistSelection()
-    }
-
-    BackHandler(enabled = isAlbumSelectionMode || isSongSelectionMode || isArtistSelectionMode) {
-        clearAlbumSelection()
-        clearSongSelection()
-        clearArtistSelection()
-    }
 
     // If an album is selected, show the Album Detail view (placed before artist detail view to allow navigating from artist -> album)
     if (selectedAlbumId != null) {
@@ -436,12 +401,8 @@ fun LibraryScreen(
         return
     }
 
-    val searchQuery = librarySearchQuery.trim()
     val localAlbumNames = remember(localTracks) {
         localTracks.map { it.album.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
-    }
-    val localArtistNames = remember(localTracks) {
-        localTracks.map { it.artist.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
     }
     val localTrackIds = remember(localTracks) { localTracks.map { it.id }.toSet() }
 
@@ -456,23 +417,7 @@ fun LibraryScreen(
     fun albumMatchesSource(album: NaviromAlbum): Boolean =
         sourceFilter.matches(localAlbumNames.contains(album.name.trim().lowercase()))
 
-    fun artistMatchesSource(name: String): Boolean =
-        sourceFilter.matches(localArtistNames.contains(name.trim().lowercase()))
-
-    val filteredAlbums = albums.filter { album ->
-        albumMatchesSource(album) &&
-            (searchQuery.isBlank() ||
-                album.name.contains(searchQuery, ignoreCase = true) ||
-                album.artist.contains(searchQuery, ignoreCase = true))
-    }
-    val filteredArtists = artists.filter { artist ->
-        artistMatchesSource(artist.name) &&
-            (searchQuery.isBlank() || artist.name.contains(searchQuery, ignoreCase = true))
-    }
-
     val isAllLibrariesSelected = selectedMusicFolderIds.isEmpty() || (musicFolders.isNotEmpty() && selectedMusicFolderIds.size >= musicFolders.size)
-
-    var isSearchVisible by remember { mutableStateOf(true) }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -488,38 +433,11 @@ fun LibraryScreen(
                 onCycleSourceFilter = {
                     haptics.click()
                     sourceFilter = sourceFilter.next()
-                }
-            )
-
-            // 2. Library search
-            OutlinedTextField(
-                value = librarySearchQuery,
-                onValueChange = { query ->
-                    librarySearchQuery = query
-                    if (query.isNotBlank() && subTab != LibrarySubTab.SONGS) {
-                        onSubTabSelected(LibrarySubTab.SONGS)
-                    }
                 },
-                placeholder = {
-                    Text(
-                        text = if (appLanguage == AppLanguage.ALBANIAN) "Kërko në bibliotekë…" else "Bibliothek durchsuchen…",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search") },
-                trailingIcon = {
-                    if (librarySearchQuery.isNotEmpty()) {
-                        IconButton(onClick = { librarySearchQuery = "" }) {
-                            Icon(Icons.Filled.Clear, contentDescription = "Clear")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .testTag("library_search_field")
+                showSortButton = subTab == LibrarySubTab.LIBRARIES,
+                sortOptions = localSubTab.sortOptions(),
+                selectedSortOrder = activeLocalSort,
+                onSortSelected = ::setActiveLocalSort
             )
 
             Spacer(modifier = Modifier.height(2.dp))
@@ -540,30 +458,7 @@ fun LibraryScreen(
                     testTag = "tab_overview"
                 )
                 EditorialSubTabItem(
-                    title = if (librarySongs.isNotEmpty() || quickMixTracks.isNotEmpty()) {
-                        val count = scopeSongs(if (librarySongs.isNotEmpty()) librarySongs else quickMixTracks).size
-                        "${str("subtab_songs")} ($count)"
-                    } else str("subtab_songs"),
-                    isSelected = subTab == LibrarySubTab.SONGS,
-                    onClick = { onSubTabSelected(LibrarySubTab.SONGS) },
-                    testTag = "tab_songs"
-                )
-                EditorialSubTabItem(
-                    title = "${str("subtab_albums")} (${filteredAlbums.size})",
-                    isSelected = subTab == LibrarySubTab.ALBUMS,
-                    onClick = { onSubTabSelected(LibrarySubTab.ALBUMS) },
-                    testTag = "tab_albums"
-                )
-                EditorialSubTabItem(
-                    title = "${str("subtab_artists")} (${filteredArtists.size})",
-                    isSelected = subTab == LibrarySubTab.ARTISTS,
-                    onClick = { onSubTabSelected(LibrarySubTab.ARTISTS) },
-                    testTag = "tab_artists"
-                )
-                val localFolderCount = localFolders.count { it.tracks.isNotEmpty() && !disabledLocalFolderIds.contains(it.id) }
-                val countSuffix = if (localFolderCount > 0) " ($localFolderCount)" else ""
-                EditorialSubTabItem(
-                    title = "${str("subtab_local_folders")}$countSuffix",
+                    title = "${str("subtab_local_folders")}${if (activeLocalFolderCount > 0) " ($activeLocalFolderCount)" else ""}",
                     isSelected = subTab == LibrarySubTab.LIBRARIES,
                     onClick = { onSubTabSelected(LibrarySubTab.LIBRARIES) },
                     testTag = "tab_local_files"
@@ -1114,722 +1009,42 @@ fun LibraryScreen(
                         }
                     }
                 }
-                LibrarySubTab.SONGS -> {
-                    // List view for songs in library with sorting controls
-                    val baseSongs = if (librarySongs.isNotEmpty()) librarySongs else {
-                        val sorted = when (songSortOrder) {
-                            SongSortOrder.NAME -> quickMixTracks.sortedBy { it.title.lowercase() }
-                            SongSortOrder.DURATION -> quickMixTracks.sortedByDescending { it.durationSeconds }
-                            SongSortOrder.RECENTLY_ADDED -> quickMixTracks
-                            SongSortOrder.ARTIST -> quickMixTracks.sortedBy { it.artist.lowercase() }
-                        }
-                        if (isSongSortReversed) sorted.reversed() else sorted
-                    }
-                    val scopedSongs = scopeSongs(baseSongs)
-                    val effectiveSongs = if (searchQuery.isBlank()) scopedSongs else scopedSongs.filter {
-                        it.title.contains(searchQuery, ignoreCase = true) ||
-                            it.artist.contains(searchQuery, ignoreCase = true) ||
-                            it.album.contains(searchQuery, ignoreCase = true)
-                    }
-                    Box(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        state = songsListState,
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 80.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("library_songs_list_view")
-                    ) {
-                        // Song Sorting Controls Header
-                        item {
-                            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "${effectiveSongs.size} ${str("subtab_songs").lowercase()}",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-
-                                    Row(
-                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Button(
-                                            onClick = { onPlayAll(effectiveSongs) },
-                                            shape = CircleShape,
-                                            contentPadding = PaddingValues(0.dp),
-                                            modifier = Modifier.size(38.dp).testTag("songs_play_all_btn")
-                                        ) {
-                                            Icon(Icons.Filled.PlayArrow, contentDescription = str("btn_play_all"), modifier = Modifier.size(20.dp))
-                                        }
-
-                                        FilledTonalButton(
-                                            onClick = { onShuffleAll(effectiveSongs) },
-                                            shape = CircleShape,
-                                            contentPadding = PaddingValues(0.dp),
-                                            modifier = Modifier.size(38.dp).testTag("songs_shuffle_all_btn")
-                                        ) {
-                                            Icon(Icons.Filled.Shuffle, contentDescription = str("btn_shuffle"), modifier = Modifier.size(20.dp))
-                                        }
-
-                                        FilledTonalButton(
-                                            onClick = {
-                                                haptics.click()
-                                                if (onSmartShuffle != null) {
-                                                    onSmartShuffle(effectiveSongs)
-                                                } else {
-                                                    onShuffleAll(effectiveSongs)
-                                                }
-                                            },
-                                            shape = CircleShape,
-                                            contentPadding = PaddingValues(0.dp),
-                                            colors = ButtonDefaults.filledTonalButtonColors(
-                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                            ),
-                                            modifier = Modifier.size(38.dp).testTag("songs_smart_shuffle_btn")
-                                        ) {
-                                            Icon(Icons.Filled.AutoAwesome, contentDescription = str("smart_shuffle"), modifier = Modifier.size(19.dp))
-                                        }
-
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(8.dp))
-
-                                // Sort selection chips row: Name, Time/Duration, Last input / Recently Added, Artist
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${str("sort_by")}:",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(end = 4.dp)
-                                    )
-
-                                    FilterChip(
-                                        selected = songSortOrder == SongSortOrder.NAME,
-                                        onClick = { onSetSongSortOrder(SongSortOrder.NAME) },
-                                        label = { Text(str("sort_name"), style = MaterialTheme.typography.labelSmall) },
-                                        leadingIcon = {
-                                             Icon(Icons.Filled.SortByAlpha, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        },
-                                        trailingIcon = if (songSortOrder == SongSortOrder.NAME) {
-                                            {
-                                                Icon(
-                                                    imageVector = if (isSongSortReversed) Icons.Filled.ArrowDownward else Icons.Filled.ArrowUpward,
-                                                    contentDescription = if (isSongSortReversed) "Reversed" else "Normal",
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                            }
-                                        } else null,
-                                        shape = RoundedCornerShape(8.dp),
-                                        modifier = Modifier.testTag("sort_name_chip")
-                                    )
-
-                                    FilterChip(
-                                        selected = songSortOrder == SongSortOrder.DURATION,
-                                        onClick = { onSetSongSortOrder(SongSortOrder.DURATION) },
-                                        label = { Text(str("sort_duration"), style = MaterialTheme.typography.labelSmall) },
-                                        leadingIcon = {
-                                             Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        },
-                                        trailingIcon = if (songSortOrder == SongSortOrder.DURATION) {
-                                            {
-                                                Icon(
-                                                    imageVector = if (isSongSortReversed) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward,
-                                                    contentDescription = if (isSongSortReversed) "Reversed" else "Normal",
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                            }
-                                        } else null,
-                                        shape = RoundedCornerShape(8.dp),
-                                        modifier = Modifier.testTag("sort_duration_chip")
-                                    )
-
-                                    FilterChip(
-                                        selected = songSortOrder == SongSortOrder.RECENTLY_ADDED,
-                                        onClick = { onSetSongSortOrder(SongSortOrder.RECENTLY_ADDED) },
-                                        label = { Text(str("sort_recent"), style = MaterialTheme.typography.labelSmall) },
-                                        leadingIcon = {
-                                             Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        },
-                                        trailingIcon = if (songSortOrder == SongSortOrder.RECENTLY_ADDED) {
-                                            {
-                                                Icon(
-                                                    imageVector = if (isSongSortReversed) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward,
-                                                    contentDescription = if (isSongSortReversed) "Reversed" else "Normal",
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                            }
-                                        } else null,
-                                        shape = RoundedCornerShape(8.dp),
-                                        modifier = Modifier.testTag("sort_recent_chip")
-                                    )
-
-                                    FilterChip(
-                                        selected = songSortOrder == SongSortOrder.ARTIST,
-                                        onClick = { onSetSongSortOrder(SongSortOrder.ARTIST) },
-                                        label = { Text(str("sort_artist"), style = MaterialTheme.typography.labelSmall) },
-                                        leadingIcon = {
-                                             Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(14.dp))
-                                        },
-                                        trailingIcon = if (songSortOrder == SongSortOrder.ARTIST) {
-                                            {
-                                                Icon(
-                                                    imageVector = if (isSongSortReversed) Icons.Filled.ArrowDownward else Icons.Filled.ArrowUpward,
-                                                    contentDescription = if (isSongSortReversed) "Reversed" else "Normal",
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                            }
-                                        } else null,
-                                        shape = RoundedCornerShape(8.dp),
-                                        modifier = Modifier.testTag("sort_artist_chip")
-                                    )
-                                }
-                            }
-                        }
-
-                        // Songs list items
-                        itemsIndexed(effectiveSongs, key = { _, track -> track.id }) { index, track ->
-                            TrackListItem(
-                                track = track,
-                                isPlaying = isPlaying,
-                                isCurrentTrack = currentTrack?.id == track.id,
-                                downloadStatus = downloadStatuses[track.id] ?: DownloadStatus.NOT_DOWNLOADED,
-                                downloadProgress = downloadProgresses[track.id],
-                                isFavorite = favoriteIds.contains(track.id),
-                                showCoverArt = true,
-                                trackList = effectiveSongs,
-                                onTrackClick = {
-                                    if (isSongSelectionMode) {
-                                        selectedSongIds = if (track.id in selectedSongIds) {
-                                            selectedSongIds - track.id
-                                        } else {
-                                            selectedSongIds + track.id
-                                        }
-                                        if (selectedSongIds.isEmpty()) clearSongSelection()
-                                    } else {
-                                        onTrackClick(track, effectiveSongs)
-                                    }
-                                },
-                                onToggleFavorite = { onToggleFavorite(track.id) },
-                                onDownloadClick = { onDownloadTrack(track) },
-                                onPlayNext = { onPlayNext(track) },
-                                onAddToQueue = { onAddToQueue(track) },
-                                onLongClick = {
-                                    if (!isSongSelectionMode) {
-                                        isSongSelectionMode = true
-                                        selectedSongIds = setOf(track.id)
-                                        rippleVisibleIds = songsListState.layoutInfo.visibleItemsInfo
-                                            .map { it.key.toString() }.toSet()
-                                        rippleOriginIndex = index
-                                        rippleTrigger += 1
-                                    }
-                                },
-                                isSelectionMode = isSongSelectionMode,
-                                isSelected = track.id in selectedSongIds,
-                                rippleTrigger = rippleTrigger,
-                                rippleOriginIndex = rippleOriginIndex,
-                                itemIndex = index,
-                                rippleVisible = track.id in rippleVisibleIds,
-                                modifier = Modifier.padding(vertical = 2.dp)
-                            )
-                        }
-                    }
-
-                    if (isSongSelectionMode) {
-                        SelectionActionBar(
-                            count = selectedSongIds.size,
-                            allSelected = effectiveSongs.isNotEmpty() && selectedSongIds.containsAll(effectiveSongs.map { it.id }),
-                            onCancel = { clearSongSelection() },
-                            onSelectAll = { selectedSongIds = effectiveSongs.map { it.id }.toSet() },
-                            onAdd = {
-                                val tracks = effectiveSongs.filter { it.id in selectedSongIds }
-                                onAddTracksToQueue?.invoke(tracks)
-                                android.widget.Toast.makeText(
-                                    context,
-                                    String.format(str("toast_added_queue"), tracks.size),
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                                clearSongSelection()
-                            },
-                            str = ::str,
-                            miniPlayerVisible = miniPlayerVisible,
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        )
-                    }
-                    }
-                }
                 LibrarySubTab.LIBRARIES -> {
-                    // Local files tab: only on-device folders activated in Settings
-                    val allLocalFoldersWithMusic = remember(localFolders) { localFolders.filter { it.tracks.isNotEmpty() } }
-                    val musicLocalFolders = remember(allLocalFoldersWithMusic, disabledLocalFolderIds) {
-                        allLocalFoldersWithMusic.filter { !disabledLocalFolderIds.contains(it.id) }
-                    }
-                    val activeLocalFolderCount = musicLocalFolders.size
-                    val allLocalSelected = remember(allLocalFoldersWithMusic, disabledLocalFolderIds) {
-                        allLocalFoldersWithMusic.none { disabledLocalFolderIds.contains(it.id) }
-                    }
-
-                    val searchedLocalFolders = remember(musicLocalFolders, librarySearchQuery) {
-                        if (librarySearchQuery.isBlank()) musicLocalFolders
-                        else musicLocalFolders.filter {
-                            it.name.contains(librarySearchQuery, ignoreCase = true) ||
-                            it.displayPath.contains(librarySearchQuery, ignoreCase = true)
-                        }
-                    }
-
-                    LazyColumn(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxSize().testTag("local_files_tab_list")
-                    ) {
-                        // Section 0: Search input bar for Libraries/Folders
-                        item {
-                            OutlinedTextField(
-                                value = librarySearchQuery,
-                                onValueChange = { librarySearchQuery = it },
-                                placeholder = { Text(str("local_folders_search_hint"), style = MaterialTheme.typography.bodyMedium) },
-                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = str("local_folders_search_hint")) },
-                                trailingIcon = {
-                                    if (librarySearchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { librarySearchQuery = "" }) {
-                                            Icon(Icons.Filled.Clear, contentDescription = "Clear Search")
-                                        }
-                                    }
-                                },
-                                singleLine = true,
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("libraries_search_field")
-                            )
-                        }
-
-                        // Section 1: Local On-Device Audio Folders Banner
-                        item {
-                            Card(
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)),
-                                modifier = Modifier.fillMaxWidth().testTag("local_device_music_card")
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = MaterialTheme.colorScheme.tertiary,
-                                        modifier = Modifier.size(34.dp)
-                                    ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = MaterialTheme.colorScheme.tertiary,
-                                            modifier = Modifier.size(44.dp)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.SdStorage,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onTertiary,
-                                                    modifier = Modifier.size(24.dp)
-                                                )
-                                            }
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = str("local_music_folders_title"),
-                                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                                            )
-                                            Text(
-                                                text = if (allLocalFoldersWithMusic.isNotEmpty()) {
-                                                    String.format(str("local_folders_active"), activeLocalFolderCount, allLocalFoldersWithMusic.size) + " • ${allLocalFoldersWithMusic.sumOf { it.trackCount }} ${str("tracks_count")}"
-                                                } else {
-                                                    str("local_music_folders_subtitle")
-                                                },
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
-                                            )
-                                        }
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = str("local_music_folders_title"),
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = if (musicLocalFolders.isNotEmpty()) {
-                                                String.format(str("local_folders_active"), activeLocalFolderCount, musicLocalFolders.size) + " • ${musicLocalFolders.sumOf { it.trackCount }} ${str("tracks_count")}"
-                                            } else {
-                                                str("local_music_folders_subtitle")
-                                            },
-                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (allLocalFoldersWithMusic.isNotEmpty()) {
-                                            Button(
-                                                onClick = {
-                                                    haptics.click()
-                                                    if (allLocalSelected) {
-                                                        onDeselectAllLocalFolders()
-                                                    } else {
-                                                        onSelectAllLocalFolders()
-                                                    }
-                                                },
-                                                modifier = Modifier.size(36.dp)
-                                            ) {
-                                                Surface(
-                                                    shape = CircleShape,
-                                                    color = MaterialTheme.colorScheme.tertiary,
-                                                    modifier = Modifier.size(32.dp)
-                                                ) {
-                                                    Box(contentAlignment = Alignment.Center) {
-                                                        Icon(
-                                                            imageVector = if (allLocalSelected) Icons.Filled.Deselect else Icons.Filled.SelectAll,
-                                                            contentDescription = if (allLocalSelected) str("deselect_all_local_folders") else str("select_all_local_folders"),
-                                                            tint = MaterialTheme.colorScheme.onTertiary,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        IconButton(
-                                            onClick = {
-                                                haptics.click()
-                                                requestLocalPermission()
-                                            },
-                                            enabled = !isScanningLocalAudio,
-                                            modifier = Modifier.size(36.dp)
-                                        ) {
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.3f)),
-                                                modifier = Modifier.size(32.dp)
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    if (isScanningLocalAudio) {
-                                                        CircularProgressIndicator(
-                                                            modifier = Modifier.size(14.dp),
-                                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                                            strokeWidth = 1.5.dp
-                                                        )
-                                                    } else {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Refresh,
-                                                            contentDescription = if (musicLocalFolders.isEmpty()) str("scan_device_folders") else str("rescan_device_folders"),
-                                                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Local Folders List (Hiding folders with no music)
-                        if (musicLocalFolders.isNotEmpty()) {
-                            item {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${str("local_folders_header")} (${searchedLocalFolders.size})",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = String.format(
-                                            str("local_folders_active"),
-                                            musicLocalFolders.size,
-                                            allLocalFoldersWithMusic.size
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.tertiary
-                                    )
-                                }
-                            }
-
-                            items(searchedLocalFolders, key = { "local_folder_${it.id}" }) { folder ->
-                                val isFolderEnabled = !disabledLocalFolderIds.contains(folder.id)
-                                var isExpanded by remember(folder.id) { mutableStateOf(false) }
-
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("local_folder_card_${folder.id.hashCode()}"),
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = if (isFolderEnabled) {
-                                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f)
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f)
-                                        }
-                                    ),
-                                    border = if (isFolderEnabled) {
-                                        androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f))
-                                    } else {
-                                        androidx.compose.foundation.BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                                    }
-                                ) {
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        // Compact single-row header; actions live in the expanded section
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(58.dp)
-                                                .padding(horizontal = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = if (isFolderEnabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surfaceVariant,
-                                                modifier = Modifier.size(34.dp)
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        imageVector = if (isFolderEnabled) Icons.Filled.Folder else Icons.Outlined.FolderOff,
-                                                        contentDescription = null,
-                                                        tint = if (isFolderEnabled) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            }
-
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = folder.name,
-                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = if (isFolderEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = "${folder.trackCount} ${str("tracks_count")} • " +
-                                                            if (folder.totalDurationSeconds >= 3600) {
-                                                                "${folder.totalDurationSeconds / 3600}h ${(folder.totalDurationSeconds % 3600) / 60}m"
-                                                            } else {
-                                                                "${folder.totalDurationSeconds / 60} min"
-                                                            },
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-
-                                            IconButton(
-                                                onClick = {
-                                                    haptics.click()
-                                                    if (!isFolderEnabled) {
-                                                        onToggleLocalFolder(folder.id)
-                                                    }
-                                                    onPlayAll(folder.tracks)
-                                                },
-                                                modifier = Modifier.size(36.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.PlayArrow,
-                                                    contentDescription = str("local_folder_play_all"),
-                                                    tint = MaterialTheme.colorScheme.tertiary,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            }
-
-                                            IconButton(
-                                                onClick = {
-                                                    haptics.click()
-                                                    isExpanded = !isExpanded
-                                                },
-                                                modifier = Modifier.size(32.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                                    contentDescription = if (isExpanded) "Collapse" else "Expand",
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            }
-                                        }
-
-                                        AnimatedVisibility(
-                                            visible = isExpanded,
-                                            enter = expandVertically() + fadeIn(),
-                                            exit = shrinkVertically() + fadeOut()
-                                        ) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    FilledTonalButton(
-                                                        onClick = {
-                                                            haptics.click()
-                                                            if (!isFolderEnabled) {
-                                                                onToggleLocalFolder(folder.id)
-                                                            }
-                                                            onShuffleAll(folder.tracks)
-                                                        },
-                                                        shape = CircleShape,
-                                                        modifier = Modifier.size(32.dp),
-                                                        colors = ButtonDefaults.filledTonalButtonColors(
-                                                            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
-                                                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                                                        ),
-                                                        contentPadding = PaddingValues(0.dp)
-                                                    ) {
-                                                        Icon(Icons.Filled.Shuffle, contentDescription = str("local_folder_shuffle"), modifier = Modifier.size(16.dp))
-                                                    }
-
-                                                    FilledTonalButton(
-                                                        onClick = {
-                                                            haptics.click()
-                                                            if (!isFolderEnabled) {
-                                                                onToggleLocalFolder(folder.id)
-                                                            }
-                                                            onPlayTracksNext?.invoke(folder.tracks)
-                                                            android.widget.Toast.makeText(context, String.format(str("toast_added_next"), folder.tracks.size), android.widget.Toast.LENGTH_SHORT).show()
-                                                        },
-                                                        shape = CircleShape,
-                                                        modifier = Modifier.size(32.dp).testTag("local_folder_play_next_${folder.id.hashCode()}"),
-                                                        colors = ButtonDefaults.filledTonalButtonColors(
-                                                            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
-                                                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                                                        ),
-                                                        contentPadding = PaddingValues(0.dp)
-                                                    ) {
-                                                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = str("folder_play_next"), modifier = Modifier.size(16.dp))
-                                                    }
-
-                                                    FilledTonalButton(
-                                                        onClick = {
-                                                            haptics.click()
-                                                            if (!isFolderEnabled) {
-                                                                onToggleLocalFolder(folder.id)
-                                                            }
-                                                            onAddTracksToQueue?.invoke(folder.tracks)
-                                                            android.widget.Toast.makeText(context, String.format(str("toast_added_queue"), folder.tracks.size), android.widget.Toast.LENGTH_SHORT).show()
-                                                        },
-                                                        shape = CircleShape,
-                                                        modifier = Modifier.size(32.dp).testTag("local_folder_add_to_queue_${folder.id.hashCode()}"),
-                                                        colors = ButtonDefaults.filledTonalButtonColors(
-                                                            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
-                                                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                                                        ),
-                                                        contentPadding = PaddingValues(0.dp)
-                                                    ) {
-                                                        Icon(Icons.Filled.QueueMusic, contentDescription = str("folder_add_to_queue"), modifier = Modifier.size(16.dp))
-                                                    }
-                                                }
-
-                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-                                                folder.tracks.forEachIndexed { _, track ->
-                                                    val isTrackPlaying = currentTrack?.id == track.id && isPlaying
-                                                    TrackListItem(
-                                                        track = track,
-                                                        isPlaying = isTrackPlaying,
-                                                        isCurrentTrack = currentTrack?.id == track.id,
-                                                        downloadStatus = downloadStatuses[track.id] ?: DownloadStatus.NOT_DOWNLOADED,
-                                                        downloadProgress = downloadProgresses[track.id] ?: 0f,
-                                                        isFavorite = favoriteIds.contains(track.id),
-                                                        trackList = folder.tracks,
-                                                        onTrackClick = { onTrackClick(track, folder.tracks) },
-                                                        onToggleFavorite = { onToggleFavorite(track.id) },
-                                                        onDownloadClick = { onDownloadTrack(track) },
-                                                        onPlayNext = { onPlayNext(track) },
-                                                        onAddToQueue = { onAddToQueue(track) }
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            item {
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.FolderOff,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(36.dp)
-                                        )
-                                        Text(
-                                            text = if (allLocalFoldersWithMusic.isEmpty()) {
-                                                str("no_local_folders_found")
-                                            } else {
-                                                str("no_local_folders_enabled_in_settings")
-                                            },
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            textAlign = TextAlign.Center
-                                        )
-                                        if (allLocalFoldersWithMusic.isNotEmpty()) {
-                                            TextButton(onClick = {
-                                                haptics.click()
-                                                onGoToSettings()
-                                            }) {
-                                                Text(str("btn_open_settings_folders"))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                    }
+                    LocalFilesContent(
+                        subTab = localSubTab,
+                        onSubTabSelected = { localSubTab = it },
+                        sortOrder = activeLocalSort,
+                        searchQuery = localSearchQuery,
+                        onSearchQueryChange = { localSearchQuery = it },
+                        localTracks = localTracks,
+                        localFolders = localFolders,
+                        disabledLocalFolderIds = disabledLocalFolderIds,
+                        currentTrack = currentTrack,
+                        isPlaying = isPlaying,
+                        downloadStatuses = downloadStatuses,
+                        downloadProgresses = downloadProgresses,
+                        favoriteIds = favoriteIds,
+                        appLanguage = appLanguage,
+                        miniPlayerVisible = miniPlayerVisible,
+                        isScanningLocalAudio = isScanningLocalAudio,
+                        onRequestLocalScan = requestLocalPermission,
+                        onGoToSettings = onGoToSettings,
+                        onToggleLocalFolder = onToggleLocalFolder,
+                        onSelectAllLocalFolders = onSelectAllLocalFolders,
+                        onDeselectAllLocalFolders = onDeselectAllLocalFolders,
+                        onSelectAlbum = onSelectAlbum,
+                        onSelectArtist = onSelectArtist,
+                        onTrackClick = onTrackClick,
+                        onPlayAll = onPlayAll,
+                        onShuffleAll = onShuffleAll,
+                        onSmartShuffle = onSmartShuffle,
+                        onPlayTracksNext = onPlayTracksNext,
+                        onAddTracksToQueue = onAddTracksToQueue,
+                        onToggleFavorite = onToggleFavorite,
+                        onDownloadTrack = onDownloadTrack,
+                        onPlayNext = onPlayNext,
+                        onAddToQueue = onAddToQueue
+                    )
                 }
                 LibrarySubTab.RECENT -> {
                     val scopedRecent = scopeSongs(recentlyPlayedTracks)
@@ -2127,150 +1342,6 @@ fun LibraryScreen(
                 }
             }
 
-            LibrarySubTab.ALBUMS -> {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 160.dp),
-                        state = albumsGridState,
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 80.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        itemsIndexed(filteredAlbums, key = { _, album -> album.id }) { index, album ->
-                            AlbumCard(
-                                album = album,
-                                onClick = {
-                                    if (isAlbumSelectionMode) {
-                                        selectedAlbumIds = if (album.id in selectedAlbumIds) {
-                                            selectedAlbumIds - album.id
-                                        } else {
-                                            selectedAlbumIds + album.id
-                                        }
-                                        if (selectedAlbumIds.isEmpty()) clearAlbumSelection()
-                                    } else {
-                                        onSelectAlbum(album.id)
-                                    }
-                                },
-                                onLongClick = {
-                                    if (!isAlbumSelectionMode) {
-                                        isAlbumSelectionMode = true
-                                        selectedAlbumIds = setOf(album.id)
-                                        rippleVisibleIds = albumsGridState.layoutInfo.visibleItemsInfo
-                                            .map { it.key.toString() }.toSet()
-                                        rippleOriginIndex = index
-                                        rippleTrigger += 1
-                                    }
-                                },
-                                isSelectionMode = isAlbumSelectionMode,
-                                isSelected = album.id in selectedAlbumIds,
-                                rippleTrigger = rippleTrigger,
-                                rippleOriginIndex = rippleOriginIndex,
-                                itemIndex = index,
-                                rippleVisible = album.id in rippleVisibleIds
-                            )
-                        }
-                    }
-
-                    if (isAlbumSelectionMode) {
-                        SelectionActionBar(
-                            count = selectedAlbumIds.size,
-                            allSelected = filteredAlbums.isNotEmpty() && selectedAlbumIds.containsAll(filteredAlbums.map { it.id }),
-                            onCancel = { clearAlbumSelection() },
-                            onSelectAll = { selectedAlbumIds = filteredAlbums.map { it.id }.toSet() },
-                            onAdd = {
-                                val ids = selectedAlbumIds.toList()
-                                onAddAlbumsToQueue?.invoke(ids) { added ->
-                                    if (added > 0) {
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            String.format(str("toast_added_queue"), added),
-                                            android.widget.Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
-                                clearAlbumSelection()
-                            },
-                            str = ::str,
-                            miniPlayerVisible = miniPlayerVisible,
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        )
-                    }
-                }
-            }
-
-            LibrarySubTab.ARTISTS -> {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 140.dp),
-                        state = artistsGridState,
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 80.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        itemsIndexed(filteredArtists, key = { _, artist -> artist.id }) { index, artist ->
-                            ArtistCard(
-                                artist = artist,
-                                onClick = {
-                                    if (isArtistSelectionMode) {
-                                        selectedArtistIds = if (artist.id in selectedArtistIds) {
-                                            selectedArtistIds - artist.id
-                                        } else {
-                                            selectedArtistIds + artist.id
-                                        }
-                                        if (selectedArtistIds.isEmpty()) clearArtistSelection()
-                                    } else {
-                                        onSelectArtist(artist.id)
-                                    }
-                                },
-                                onLongClick = {
-                                    if (!isArtistSelectionMode) {
-                                        isArtistSelectionMode = true
-                                        selectedArtistIds = setOf(artist.id)
-                                        rippleVisibleIds = artistsGridState.layoutInfo.visibleItemsInfo
-                                            .map { it.key.toString() }.toSet()
-                                        rippleOriginIndex = index
-                                        rippleTrigger += 1
-                                    }
-                                },
-                                isSelectionMode = isArtistSelectionMode,
-                                isSelected = artist.id in selectedArtistIds,
-                                rippleTrigger = rippleTrigger,
-                                rippleOriginIndex = rippleOriginIndex,
-                                itemIndex = index,
-                                rippleVisible = artist.id in rippleVisibleIds
-                            )
-                        }
-                    }
-
-                    if (isArtistSelectionMode) {
-                        SelectionActionBar(
-                            count = selectedArtistIds.size,
-                            allSelected = filteredArtists.isNotEmpty() && selectedArtistIds.containsAll(filteredArtists.map { it.id }),
-                            onCancel = { clearArtistSelection() },
-                            onSelectAll = { selectedArtistIds = filteredArtists.map { it.id }.toSet() },
-                            onAdd = {
-                                val ids = selectedArtistIds.toList()
-                                onAddArtistsToQueue?.invoke(ids) { added ->
-                                    if (added > 0) {
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            String.format(str("toast_added_queue"), added),
-                                            android.widget.Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
-                                clearArtistSelection()
-                            },
-                            str = ::str,
-                            miniPlayerVisible = miniPlayerVisible,
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        )
-                    }
-                }
-            }
-
             LibrarySubTab.GENRES,
             LibrarySubTab.QUICK_MIX -> {
                 val scopedQuickMix = scopeSongs(quickMixTracks)
@@ -2339,11 +1410,14 @@ fun LibraryScreen(
                                 Box(modifier = Modifier.weight(1f)) {
                                     SleekFeatureCard(
                                         title = str("subtab_albums"),
-                                        subtitle = "${filteredAlbums.size} collections",
+                                        subtitle = "$activeLocalFolderCount ${str("subtab_albums").lowercase()}",
                                         icon = Icons.Filled.Album,
                                         iconBgColor = if (isDark) SleekPillDiscoverBgDark else SleekPillDiscoverBg,
                                         iconColor = SleekPillDiscoverIcon,
-                                        onClick = { onSubTabSelected(LibrarySubTab.ALBUMS) }
+                                        onClick = {
+                                            localSubTab = LocalFilesSubTab.ALBUMS
+                                            onSubTabSelected(LibrarySubTab.LIBRARIES)
+                                        }
                                     )
                                 }
                             }
@@ -2768,9 +1842,14 @@ private fun GreetingHeader(
     appLanguage: AppLanguage,
     sourceFilter: LibrarySourceFilter,
     onCycleSourceFilter: () -> Unit,
+    showSortButton: Boolean = false,
+    sortOptions: List<LocalSortOrder> = emptyList(),
+    selectedSortOrder: LocalSortOrder = LocalSortOrder.NAME_ASC,
+    onSortSelected: (LocalSortOrder) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     fun str(key: String): String = NaviromStrings.get(key, appLanguage)
+    var isSortMenuExpanded by remember { mutableStateOf(false) }
 
     val currentHour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
     val greetingKey = when (currentHour) {
@@ -2816,31 +1895,86 @@ private fun GreetingHeader(
                 )
             }
 
-            // Source filter: all sources -> local files only -> server files only
-            val isFilterActive = sourceFilter != LibrarySourceFilter.ALL
-            Surface(
-                shape = androidx.compose.foundation.shape.CircleShape,
-                color = if (isFilterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    if (isFilterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                ),
-                onClick = onCycleSourceFilter,
-                modifier = Modifier
-                    .size(40.dp)
-                    .testTag("greeting_source_filter_toggle")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = sourceFilter.icon,
-                        contentDescription = str(sourceFilter.labelKey),
-                        tint = if (isFilterActive) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(20.dp)
-                    )
+                if (showSortButton) {
+                    Box {
+                        Surface(
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            onClick = { isSortMenuExpanded = true },
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("greeting_sort_toggle")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Sort,
+                                    contentDescription = str("sort_control"),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = isSortMenuExpanded,
+                            onDismissRequest = { isSortMenuExpanded = false }
+                        ) {
+                            sortOptions.forEach { order ->
+                                DropdownMenuItem(
+                                    text = { Text(str(order.labelKey)) },
+                                    onClick = {
+                                        onSortSelected(order)
+                                        isSortMenuExpanded = false
+                                    },
+                                    trailingIcon = {
+                                        if (order == selectedSortOrder) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("sort_option_${order.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Source filter: all sources -> local files only -> server files only
+                val isFilterActive = sourceFilter != LibrarySourceFilter.ALL
+                Surface(
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    color = if (isFilterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        if (isFilterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    onClick = onCycleSourceFilter,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("greeting_source_filter_toggle")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = sourceFilter.icon,
+                            contentDescription = str(sourceFilter.labelKey),
+                            tint = if (isFilterActive) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
