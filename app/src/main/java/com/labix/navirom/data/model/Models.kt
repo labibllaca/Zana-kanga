@@ -24,7 +24,8 @@ data class NaviromTrack(
     val isCached: Boolean = false,
     val localFilePath: String? = null,
     val isFavorite: Boolean = false,
-    val sizeBytes: Long = 0L
+    val sizeBytes: Long = 0L,
+    val dateAddedSeconds: Long = 0L
 ) {
     val durationFormatted: String
         get() {
