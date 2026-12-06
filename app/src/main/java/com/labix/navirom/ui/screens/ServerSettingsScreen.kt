@@ -78,11 +78,11 @@ fun ServerSettingsScreen(
     appLanguage: AppLanguage,
     appThemeMode: AppThemeMode,
     isCrossfadeEnabled: Boolean = false,
-    crossfadeDurationSeconds: Int = 5,
+    crossfadeDurationSeconds: Float = 2.5f,
     isVinylEffectEnabled: Boolean = false,
     isDualAudioEnabled: Boolean = false,
     onSetCrossfadeEnabled: (Boolean) -> Unit = {},
-    onSetCrossfadeDurationSeconds: (Int) -> Unit = {},
+    onSetCrossfadeDurationSeconds: (Float) -> Unit = {},
     onSetVinylEffectEnabled: (Boolean) -> Unit = {},
     onSetDualAudioEnabled: (Boolean) -> Unit = {},
     wlanSpeakerState: WlanSpeakerState? = null,
@@ -615,7 +615,7 @@ fun ServerSettingsScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = if (isCrossfadeEnabled) "${crossfadeDurationSeconds}s ${str("settings_crossfade_seconds")}" else "Disabled",
+                            text = if (isCrossfadeEnabled) "${if (crossfadeDurationSeconds % 1f == 0f) crossfadeDurationSeconds.toInt().toString() else crossfadeDurationSeconds.toString()}s ${str("settings_crossfade_seconds")}" else "Disabled",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -655,8 +655,8 @@ fun ServerSettingsScreen(
                         ) {
                             FilledTonalIconButton(
                                 onClick = {
-                                    if (crossfadeDurationSeconds > 1) {
-                                        onSetCrossfadeDurationSeconds(crossfadeDurationSeconds - 1)
+                                    if (crossfadeDurationSeconds > 1f) {
+                                        onSetCrossfadeDurationSeconds(crossfadeDurationSeconds - 0.5f)
                                     }
                                 },
                                 modifier = Modifier.size(36.dp)
@@ -664,14 +664,14 @@ fun ServerSettingsScreen(
                                 Icon(Icons.Filled.Remove, contentDescription = "Decrease", modifier = Modifier.size(18.dp))
                             }
 
-                            var textInput by remember(crossfadeDurationSeconds) { mutableStateOf(crossfadeDurationSeconds.toString()) }
+                            var textInput by remember(crossfadeDurationSeconds) { mutableStateOf(if (crossfadeDurationSeconds % 1f == 0f) crossfadeDurationSeconds.toInt().toString() else crossfadeDurationSeconds.toString()) }
                             OutlinedTextField(
                                 value = textInput,
                                 onValueChange = { input ->
-                                    val filtered = input.filter { it.isDigit() }.take(2)
+                                    val filtered = input.filter { it.isDigit() || it == '.' }.take(4)
                                     textInput = filtered
-                                    filtered.toIntOrNull()?.let { sec ->
-                                        if (sec in 1..20) {
+                                    filtered.toFloatOrNull()?.let { sec ->
+                                        if (sec in 1f..20f) {
                                             onSetCrossfadeDurationSeconds(sec)
                                         }
                                     }
@@ -688,8 +688,8 @@ fun ServerSettingsScreen(
 
                             FilledTonalIconButton(
                                 onClick = {
-                                    if (crossfadeDurationSeconds < 20) {
-                                        onSetCrossfadeDurationSeconds(crossfadeDurationSeconds + 1)
+                                    if (crossfadeDurationSeconds < 20f) {
+                                        onSetCrossfadeDurationSeconds(crossfadeDurationSeconds + 0.5f)
                                     }
                                 },
                                 modifier = Modifier.size(36.dp)

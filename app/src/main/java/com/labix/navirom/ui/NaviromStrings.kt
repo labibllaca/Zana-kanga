@@ -171,6 +171,7 @@ object NaviromStrings {
         "local_no_songs" to "No local songs found",
         "local_no_albums" to "No local albums found",
         "local_no_artists" to "No local artists found",
+        "lyrics_hold_to_close" to "Hold to close lyrics",
         "shake_detected_toast" to "Shake detected! Playing random track from %s",
 
         // Deck Actions & General Actions
@@ -668,6 +669,7 @@ object NaviromStrings {
         "local_no_songs" to "Nuk u gjetën këngë lokale",
         "local_no_albums" to "Nuk u gjetën albume lokale",
         "local_no_artists" to "Nuk u gjetën artistë lokalë",
+        "lyrics_hold_to_close" to "Mbaje për të mbyllur tekstin",
         "shake_detected_toast" to "Lëkundje e zbuluar! Po luhet këngë e rastësishme nga %s",
 
         // Deck Actions & General Actions
@@ -1165,6 +1167,7 @@ object NaviromStrings {
         "local_no_songs" to "Keine lokalen Titel gefunden",
         "local_no_albums" to "Keine lokalen Alben gefunden",
         "local_no_artists" to "Keine lokalen Künstler gefunden",
+        "lyrics_hold_to_close" to "Zum Schließen der Lyrics halten",
         "shake_detected_toast" to "Schütteln erkannt! Spiele zufälligen Titel aus %s",
 
         // Deck Actions & General Actions

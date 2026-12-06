@@ -35,6 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import android.net.wifi.WifiManager
 import java.net.Inet4Address
 import java.net.InetSocketAddress
@@ -602,11 +603,14 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private val _isCrossfadeEnabled = MutableStateFlow(prefs.getBoolean("crossfade_enabled", false))
+    private val _isCrossfadeEnabled = MutableStateFlow(prefs.getBoolean("crossfade_enabled", true))
     val isCrossfadeEnabled: StateFlow<Boolean> = _isCrossfadeEnabled.asStateFlow()
 
-    private val _crossfadeDurationSeconds = MutableStateFlow(prefs.getInt("crossfade_duration_seconds", 5))
-    val crossfadeDurationSeconds: StateFlow<Int> = _crossfadeDurationSeconds.asStateFlow()
+    private val _crossfadeDurationSeconds = MutableStateFlow(
+        runCatching { prefs.getFloat("crossfade_duration_seconds", 2.5f) }
+            .getOrElse { prefs.getInt("crossfade_duration_seconds", 3).toFloat() }
+    )
+    val crossfadeDurationSeconds: StateFlow<Float> = _crossfadeDurationSeconds.asStateFlow()
 
     private val _isVinylEffectEnabled = MutableStateFlow(prefs.getBoolean("vinyl_effect_enabled", true))
     val isVinylEffectEnabled: StateFlow<Boolean> = _isVinylEffectEnabled.asStateFlow()
@@ -634,7 +638,7 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
         playerController.setDeckSyncBalance(savedBalance)
 
         playerController.isCrossfadeEnabled = _isCrossfadeEnabled.value
-        playerController.crossfadeDurationMs = _crossfadeDurationSeconds.value * 1000L
+        playerController.crossfadeDurationMs = (_crossfadeDurationSeconds.value * 1000).toLong()
         playerController.urlResolver = { url -> subsonicClient.resolveUrl(url) }
         playerController.smartShuffleProvider = { tracks -> smartShuffleTracks(tracks) }
         loadSearchHistoryFromPrefs()
@@ -934,11 +938,11 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
         prefs.edit().putBoolean("crossfade_enabled", enabled).apply()
     }
 
-    fun setCrossfadeDurationSeconds(seconds: Int) {
-        val clamped = seconds.coerceIn(1, 20)
+    fun setCrossfadeDurationSeconds(seconds: Float) {
+        val clamped = (seconds * 2).roundToInt().coerceIn(2, 40) / 2f // 0.5s steps, 1.0..20.0
         _crossfadeDurationSeconds.value = clamped
-        playerController.crossfadeDurationMs = clamped * 1000L
-        prefs.edit().putInt("crossfade_duration_seconds", clamped).apply()
+        playerController.crossfadeDurationMs = (clamped * 1000).toLong()
+        prefs.edit().putFloat("crossfade_duration_seconds", clamped).apply()
     }
 
     fun setVinylEffectEnabled(enabled: Boolean) {

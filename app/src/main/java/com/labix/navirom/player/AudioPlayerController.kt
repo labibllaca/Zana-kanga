@@ -1490,7 +1490,10 @@ class AudioPlayerController(
             try {
                 val oldPlayer = mediaPlayer
                 val oldIsPlaying = try { oldPlayer?.isPlaying == true } catch (_: Exception) { false }
-                if (isCrossfading && oldPlayer != null && oldIsPlaying) {
+                val useCrossfade = (isCrossfading || isCrossfadeEnabled) && oldPlayer != null && oldIsPlaying
+                if (useCrossfade) {
+                    crossfadeJob?.cancel()
+                    safelyReleasePlayer(fadingOutPlayer)
                     fadingOutPlayer = oldPlayer
                 } else {
                     crossfadeJob?.cancel()
@@ -1780,15 +1783,40 @@ class AudioPlayerController(
             }
         }
         wlanSpeakerManager.resume()
-        mediaPlayer?.let {
-            if (requestAudioFocus()) {
-                registerNoisyReceiver()
-                acquireWifiLock()
-                try {
-                    it.start()
-                } catch (_: Exception) {}
-                _playbackState.update { state -> state.copy(isPlaying = true) }
-                startTicker()
+        val player = mediaPlayer
+        if (player == null) {
+            if (_playbackState.value.currentTrack != null) {
+                playCurrentTrack()
+            }
+            return
+        }
+        val focusGranted = requestAudioFocus()
+        if (!focusGranted) {
+            Log.w("AudioPlayer", "resume(): audio focus not granted, attempting playback anyway")
+        }
+        registerNoisyReceiver()
+        acquireWifiLock()
+        val started = try {
+            player.start()
+            true
+        } catch (e: Exception) {
+            Log.w("AudioPlayer", "resume(): start() failed", e)
+            false
+        }
+        if (started) {
+            _playbackState.update { state -> state.copy(isPlaying = true) }
+            startTicker()
+        } else {
+            val resumePositionMs = _playbackState.value.currentPositionMs
+            val track = _playbackState.value.currentTrack
+            if (track != null) {
+                // Player can be left in a bad state after stream/radio changes; rebuild it.
+                playCurrentTrack()
+                if (resumePositionMs > 0L) {
+                    pendingWakeAlarmSeekMs = resumePositionMs
+                }
+            } else {
+                _playbackState.update { state -> state.copy(isPlaying = false) }
             }
         }
         if (_isDeckSyncEnabled.value) {

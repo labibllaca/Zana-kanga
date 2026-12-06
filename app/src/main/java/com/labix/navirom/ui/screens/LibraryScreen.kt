@@ -36,11 +36,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -64,7 +68,9 @@ import com.labix.navirom.ui.components.TrackListItem
 import com.labix.navirom.ui.util.LocalFilesSubTab
 import com.labix.navirom.ui.util.LocalSortOrder
 import com.labix.navirom.ui.util.defaultSortOrder
+import com.labix.navirom.ui.util.normalizeSearchText
 import com.labix.navirom.ui.util.rememberNaviromHaptics
+import com.labix.navirom.ui.util.searchAndRank
 import com.labix.navirom.ui.util.sortOptions
 import com.labix.ui.theme.*
 
@@ -209,8 +215,20 @@ fun LibraryScreen(
     var showFolderSwitcherDialog by remember { mutableStateOf(false) }
     var sourceFilter by remember { mutableStateOf(LibrarySourceFilter.ALL) }
 
+    val focusManager = LocalFocusManager.current
     var localSearchQuery by rememberSaveable { mutableStateOf("") }
+    var isLocalSearchExpanded by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = isLocalSearchExpanded && subTab == LibrarySubTab.LIBRARIES) {
+        isLocalSearchExpanded = false
+        focusManager.clearFocus()
+    }
     var localSubTab by rememberSaveable { mutableStateOf(LocalFilesSubTab.FOLDERS) }
+    LaunchedEffect(subTab) {
+        if (subTab != LibrarySubTab.LIBRARIES) {
+            isLocalSearchExpanded = false
+            focusManager.clearFocus()
+        }
+    }
     var localFolderSort by rememberSaveable { mutableStateOf(LocalFilesSubTab.FOLDERS.defaultSortOrder()) }
     var localSongSort by rememberSaveable { mutableStateOf(LocalFilesSubTab.SONGS.defaultSortOrder()) }
     var localAlbumSort by rememberSaveable { mutableStateOf(LocalFilesSubTab.ALBUMS.defaultSortOrder()) }
@@ -434,10 +452,15 @@ fun LibraryScreen(
                     haptics.click()
                     sourceFilter = sourceFilter.next()
                 },
-                showSortButton = subTab == LibrarySubTab.LIBRARIES,
+                showSortButton = true,
                 sortOptions = localSubTab.sortOptions(),
                 selectedSortOrder = activeLocalSort,
-                onSortSelected = ::setActiveLocalSort
+                onSortSelected = ::setActiveLocalSort,
+                showSearchButton = true,
+                searchQuery = localSearchQuery,
+                onSearchQueryChange = { localSearchQuery = it },
+                isSearchExpanded = isLocalSearchExpanded,
+                onSearchExpandedChange = { isLocalSearchExpanded = it }
             )
 
             Spacer(modifier = Modifier.height(2.dp))
@@ -1047,7 +1070,9 @@ fun LibraryScreen(
                     )
                 }
                 LibrarySubTab.RECENT -> {
-                    val scopedRecent = scopeSongs(recentlyPlayedTracks)
+                    val scopedRecent = searchAndRank(scopeSongs(recentlyPlayedTracks), localSearchQuery) { t ->
+                        listOf(normalizeSearchText(t.title), normalizeSearchText(t.artist), normalizeSearchText(t.album))
+                    }
                     LazyColumn(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 80.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1174,7 +1199,12 @@ fun LibraryScreen(
                 }
             LibrarySubTab.NEWEST -> {
                 val effectiveNewAlbums = (if (newestAlbums.isNotEmpty()) newestAlbums else albums).filter(::albumMatchesSource).take(12)
-                val effectiveNewTracks = scopeSongs(if (newestTracks.isNotEmpty()) newestTracks else quickMixTracks.take(20))
+                val effectiveNewTracks = searchAndRank(
+                    scopeSongs(if (newestTracks.isNotEmpty()) newestTracks else quickMixTracks.take(20)),
+                    localSearchQuery
+                ) { t ->
+                    listOf(normalizeSearchText(t.title), normalizeSearchText(t.artist), normalizeSearchText(t.album))
+                }
 
                 LazyColumn(
                     state = newestListState,
@@ -1344,7 +1374,9 @@ fun LibraryScreen(
 
             LibrarySubTab.GENRES,
             LibrarySubTab.QUICK_MIX -> {
-                val scopedQuickMix = scopeSongs(quickMixTracks)
+                val scopedQuickMix = searchAndRank(scopeSongs(quickMixTracks), localSearchQuery) { t ->
+                    listOf(normalizeSearchText(t.title), normalizeSearchText(t.artist), normalizeSearchText(t.album))
+                }
                 val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
                 LazyColumn(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 80.dp),
@@ -1846,10 +1878,18 @@ private fun GreetingHeader(
     sortOptions: List<LocalSortOrder> = emptyList(),
     selectedSortOrder: LocalSortOrder = LocalSortOrder.NAME_ASC,
     onSortSelected: (LocalSortOrder) -> Unit = {},
+    showSearchButton: Boolean = false,
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
+    isSearchExpanded: Boolean = false,
+    onSearchExpandedChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     fun str(key: String): String = NaviromStrings.get(key, appLanguage)
     var isSortMenuExpanded by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    var searchHadFocus by remember { mutableStateOf(false) }
 
     val currentHour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
     val greetingKey = when (currentHour) {
@@ -1862,6 +1902,23 @@ private fun GreetingHeader(
     val greetingPrefix = str(greetingKey)
     val displayName = if (profileName.isNotBlank()) profileName.trim() else str("profile_default_name")
     val greetingText = "$greetingPrefix, $displayName"
+    val isSearchActive = searchQuery.isNotBlank()
+
+    LaunchedEffect(isSearchExpanded) {
+        if (isSearchExpanded) {
+            searchHadFocus = false
+            focusRequester.requestFocus()
+        }
+    }
+
+    // Collapse when leaving Local Files so the greeting returns.
+    LaunchedEffect(showSearchButton) {
+        if (!showSearchButton) {
+            onSearchExpandedChange(false)
+            searchHadFocus = false
+            focusManager.clearFocus()
+        }
+    }
 
     Surface(
         color = Color.Transparent,
@@ -1875,30 +1932,97 @@ private fun GreetingHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = greetingText,
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontFamily = PoppinsFamily,
-                        fontWeight = FontWeight.Normal,
-                        letterSpacing = 0.5.sp
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            if (isSearchExpanded && showSearchButton) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = {
+                        Text(str("local_files_search_hint"), style = MaterialTheme.typography.bodyMedium)
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Search, contentDescription = str("local_files_search_hint"))
+                    },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                if (searchQuery.isNotEmpty()) {
+                                    onSearchQueryChange("")
+                                } else {
+                                    onSearchExpandedChange(false)
+                                    focusManager.clearFocus()
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = str("exit_dialog_cancel"))
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                        .heightIn(min = 48.dp)
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { state ->
+                            if (state.isFocused) {
+                                searchHadFocus = true
+                            } else if (searchHadFocus) {
+                                onSearchExpandedChange(false)
+                                searchHadFocus = false
+                            }
+                        }
+                        .testTag("local_files_search_field")
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = str("greeting_subtitle"),
-                    style = MaterialTheme.typography.bodySmall.copy(letterSpacing = 0.4.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            } else {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = greetingText,
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontFamily = PoppinsFamily,
+                            fontWeight = FontWeight.Normal,
+                            letterSpacing = 0.5.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = str("greeting_subtitle"),
+                        style = MaterialTheme.typography.bodySmall.copy(letterSpacing = 0.4.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (showSearchButton && !isSearchExpanded) {
+                    Surface(
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                        color = if (isSearchActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (isSearchActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        onClick = { onSearchExpandedChange(true) },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .testTag("greeting_search_toggle")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = str("local_files_search_hint"),
+                                tint = if (isSearchActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
                 if (showSortButton) {
                     Box {
                         Surface(

@@ -74,6 +74,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,6 +100,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -257,6 +259,20 @@ fun FullPlayerModal(
     var isDraggingSlider by remember { mutableStateOf(false) }
     var dragPositionMs by remember { mutableLongStateOf(0L) }
     var viewMode by remember { mutableStateOf(PlayerViewMode.ARTWORK) }
+    var isHoldingLyricsMinimize by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isHoldingLyricsMinimize, viewMode) {
+        if (isHoldingLyricsMinimize && viewMode == PlayerViewMode.LYRICS) {
+            delay(3000)
+            if (isHoldingLyricsMinimize && viewMode == PlayerViewMode.LYRICS) {
+                haptics.toggle()
+                viewMode = PlayerViewMode.ARTWORK
+                isHoldingLyricsMinimize = false
+            }
+        } else if (viewMode != PlayerViewMode.LYRICS && isHoldingLyricsMinimize) {
+            isHoldingLyricsMinimize = false
+        }
+    }
     var showMenu by remember { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showCoverQuickActionsSheet by remember { mutableStateOf(false) }
@@ -379,7 +395,7 @@ fun FullPlayerModal(
     val lyricPreviewPair = remember(lyricsData, currentPosMs) {
         val synced = lyricsData.syncedLines
         if (synced.isNotEmpty()) {
-            val idx = synced.indexOfLast { (it.timeMs - 250L) <= currentPosMs }
+            val idx = synced.indexOfLast { (it.timeMs - 500L) <= currentPosMs }
             val cur = if (idx in synced.indices) synced[idx].text else ""
             val next = if (idx + 1 in synced.indices) synced[idx + 1].text else ""
             Pair(cur, next)
@@ -441,16 +457,19 @@ fun FullPlayerModal(
                         totalDragY = 0f
                         gestureHandled = false
                         startedInBottomControls = offset.y >= size.height - 112.dp.toPx()
+                        isHoldingLyricsMinimize = false
                     },
                     onDragEnd = {
                         totalDragX = 0f
                         totalDragY = 0f
                         gestureHandled = false
+                        isHoldingLyricsMinimize = false
                     },
                     onDragCancel = {
                         totalDragX = 0f
                         totalDragY = 0f
                         gestureHandled = false
+                        isHoldingLyricsMinimize = false
                     },
                     onDrag = { change, dragAmount ->
                         if (!gestureHandled && !startedInBottomControls) {
@@ -468,18 +487,19 @@ fun FullPlayerModal(
                                         viewMode = PlayerViewMode.LYRICS
                                     }
                                 } else if (totalDragY > threshold) {
-                                    // Swipe Top to Bottom (Down) -> MINIMIZE PLAYER
-                                    change.consume()
-                                    gestureHandled = true
                                     if (viewMode == PlayerViewMode.ARTWORK) {
+                                        // Swipe Top to Bottom (Down) -> MINIMIZE PLAYER
+                                        change.consume()
+                                        gestureHandled = true
                                         haptics.click()
                                         onDismiss()
-                                    } else if (viewMode == PlayerViewMode.LYRICS) {
-                                        haptics.toggle()
-                                        viewMode = PlayerViewMode.ARTWORK
                                     }
+                                    // LYRICS mode: no immediate minimize; handled by hold gesture in lyrics view.
                                 }
                             }
+                        } else if (isHoldingLyricsMinimize && viewMode == PlayerViewMode.LYRICS) {
+                            // Keep consuming while the hold-to-minimize gesture is armed.
+                            change.consume()
                         }
                     }
                 )
@@ -3144,7 +3164,9 @@ fun FullPlayerModal(
                     onFetchTeksteShqipLyrics = onFetchTeksteShqipLyrics,
                     onArtistClick = onArtistClick,
                     onAlbumClick = onAlbumClick,
-                    isFavorite = isFavorite
+                    isFavorite = isFavorite,
+                    isHoldingToMinimize = isHoldingLyricsMinimize,
+                    onHoldingToMinimizeChange = { isHoldingLyricsMinimize = it }
                 )
             }
         }
@@ -3175,7 +3197,9 @@ private fun FullPlayerLyricsView(
         onFetchTeksteShqipLyrics: ((String?) -> Unit)?,
         onArtistClick: ((String) -> Unit)?,
         onAlbumClick: ((String) -> Unit)?,
-        isFavorite: Boolean
+        isFavorite: Boolean,
+        isHoldingToMinimize: Boolean,
+        onHoldingToMinimizeChange: (Boolean) -> Unit
     ) {
         var showMenu by remember { mutableStateOf(false) }
         var showSleepTimerDialog by remember { mutableStateOf(false) }
@@ -3190,6 +3214,21 @@ private fun FullPlayerLyricsView(
 
         val listState = rememberLazyListState()
         val plainScrollState = rememberScrollState()
+        var holdRemainingMs by remember { mutableLongStateOf(3000L) }
+        LaunchedEffect(isHoldingToMinimize) {
+            if (isHoldingToMinimize) {
+                val start = android.os.SystemClock.elapsedRealtime()
+                while (isHoldingToMinimize) {
+                    val elapsed = android.os.SystemClock.elapsedRealtime() - start
+                    holdRemainingMs = (3000L - elapsed).coerceIn(0L, 3000L)
+                    if (holdRemainingMs <= 0L) break
+                    kotlinx.coroutines.delay(50)
+                }
+            } else {
+                holdRemainingMs = 3000L
+            }
+        }
+        val holdProgress = 1f - (holdRemainingMs / 3000f)
 
         val validSyncedLines = remember(lyricsData.syncedLines) {
             lyricsData.syncedLines.filter { it.text.isNotBlank() }
@@ -3199,14 +3238,10 @@ private fun FullPlayerLyricsView(
 
         var accumulatedDownwardDrag by remember { mutableFloatStateOf(0f) }
 
-        val lyricsNestedScrollConnection = remember {
+        val lyricsNestedScrollConnection = remember(onHoldingToMinimizeChange) {
             object : NestedScrollConnection {
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                    if (available.y < 0f && accumulatedDownwardDrag > 0f) {
-                        val consumed = (-available.y).coerceAtMost(accumulatedDownwardDrag)
-                        accumulatedDownwardDrag -= consumed
-                        return Offset(0f, -consumed)
-                    }
+                    if (available.y < 0f) onHoldingToMinimizeChange(false)
                     return Offset.Zero
                 }
 
@@ -3215,58 +3250,25 @@ private fun FullPlayerLyricsView(
                     available: Offset,
                     source: NestedScrollSource
                 ): Offset {
-                    if (available.y > 0f) {
-                        accumulatedDownwardDrag += available.y
-                        if (accumulatedDownwardDrag > 45f) {
-                            accumulatedDownwardDrag = 0f
-                            haptics.toggle()
-                            onViewModeChange(PlayerViewMode.ARTWORK)
-                            return available
-                        }
+                    // Overscroll at top while pulling down: arm 2s hold-to-minimize.
+                    if (available.y > 10f && source == NestedScrollSource.UserInput) {
+                        onHoldingToMinimizeChange(true)
+                    } else if (available.y <= 0f && consumed.y < 0f) {
+                        onHoldingToMinimizeChange(false)
                     }
                     return Offset.Zero
                 }
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
-                    accumulatedDownwardDrag = 0f
-                    return Velocity.Zero
-                }
-
-                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                    accumulatedDownwardDrag = 0f
-                    if (available.y > 150f) {
-                        haptics.toggle()
-                        onViewModeChange(PlayerViewMode.ARTWORK)
-                    }
+                    // Finger released / fling started -> cancel hold unless already minimized.
+                    onHoldingToMinimizeChange(false)
                     return Velocity.Zero
                 }
             }
         }
 
-        val noLyricsDragModifier = if (!isLyricsAvailable) {
-            Modifier.pointerInput(Unit) {
-                var totalY = 0f
-                var handled = false
-                detectDragGestures(
-                    onDragStart = { totalY = 0f; handled = false },
-                    onDragEnd = { totalY = 0f; handled = false },
-                    onDragCancel = { totalY = 0f; handled = false },
-                    onDrag = { change, dragAmount ->
-                        if (!handled) {
-                            totalY += dragAmount.y
-                            if (totalY > 35f) {
-                                change.consume()
-                                handled = true
-                                haptics.toggle()
-                                onViewModeChange(PlayerViewMode.ARTWORK)
-                            }
-                        }
-                    }
-                )
-            }
-        } else {
-            Modifier
-        }
+        // Minimize gesture is handled by the outer modal pointerInput (swipe down + hold 2s in lyrics).
+        val noLyricsDragModifier = Modifier
 
         Column(
             modifier = Modifier.fillMaxSize()
@@ -3558,6 +3560,43 @@ private fun FullPlayerLyricsView(
                     .nestedScroll(lyricsNestedScrollConnection)
                     .then(noLyricsDragModifier)
             ) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isHoldingToMinimize,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 10.dp)
+                        .zIndex(2f),
+                    enter = fadeIn(tween(120)),
+                    exit = fadeOut(tween(120))
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = cardColor.copy(alpha = 0.96f),
+                        tonalElevation = 3.dp,
+                        shadowElevation = 2.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                progress = { holdProgress },
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = textOnCard,
+                                trackColor = textOnCard.copy(alpha = 0.18f)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            val remainingSeconds = (holdRemainingMs / 1000f).coerceAtLeast(0f)
+                            Text(
+                                text = "${NaviromStrings.get("lyrics_hold_to_close", appLanguage)} ${"%.1f".format(remainingSeconds)}s",
+                                color = textOnCard,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                        }
+                    }
+                }
+
                 if (lyricsData.isLoading) {
                     Column(
                         modifier = Modifier.align(Alignment.Center),

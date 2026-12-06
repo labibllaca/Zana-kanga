@@ -5,6 +5,7 @@ import com.labix.navirom.data.local.LocalMusicFolder
 import com.labix.navirom.data.model.NaviromAlbum
 import com.labix.navirom.data.model.NaviromArtist
 import com.labix.navirom.data.model.NaviromTrack
+import java.text.Normalizer
 
 enum class LocalFilesSubTab(val labelKey: String) {
     FOLDERS("local_tab_folders"),
@@ -211,36 +212,95 @@ fun LocalFilesSubTab.sortOptions(): List<LocalSortOrder> = when (this) {
 fun LocalFilesSubTab.defaultSortOrder(): LocalSortOrder =
     if (this == LocalFilesSubTab.SONGS) LocalSortOrder.DATE_NEWEST else LocalSortOrder.NAME_ASC
 
-fun filterLocalFolders(folders: List<LocalMusicFolder>, query: String): List<LocalMusicFolder> {
-    val trimmed = query.trim()
-    if (trimmed.isEmpty()) return folders
-    return folders.filter {
-        it.name.contains(trimmed, ignoreCase = true) ||
-            it.displayPath.contains(trimmed, ignoreCase = true)
+private val COMBINING_MARKS = Regex("\\p{InCombiningDiacriticalMarks}+")
+private val WHITESPACE = Regex("\\s+")
+
+fun normalizeSearchText(text: String): String {
+    if (text.isBlank()) return ""
+    val folded = Normalizer.normalize(text.lowercase().trim(), Normalizer.Form.NFD)
+    return COMBINING_MARKS.replace(folded, "")
+        .replace('ł', 'l')
+        .replace('ø', 'o')
+        .replace('đ', 'd')
+        .replace('æ', 'a')
+        .replace('œ', 'o')
+        .replace('ß', 's')
+}
+
+private fun searchTokens(query: String): List<String> =
+    normalizeSearchText(query).split(WHITESPACE).filter { it.isNotEmpty() }
+
+private fun fieldScore(field: String, token: String): Int {
+    if (field.isEmpty()) return 0
+    if (field == token) return 120
+    if (field.startsWith(token)) return 90
+    val boundaryIndex = " $token".let { needle -> field.indexOf(needle).takeIf { it >= 0 }?.plus(1) } ?: -1
+    if (boundaryIndex == 0) return 80
+    if (boundaryIndex > 0) return 70
+    val idx = field.indexOf(token)
+    if (idx < 0) return 0
+    val prev = field[idx - 1]
+    return if (prev.isLetterOrDigit()) 40 else 65
+}
+
+private fun matchScore(fields: List<String>, tokens: List<String>): Int {
+    if (tokens.isEmpty()) return 1
+    var total = 0
+    for (token in tokens) {
+        var best = 0
+        for (field in fields) {
+            val score = fieldScore(field, token)
+            if (score > best) best = score
+            if (best >= 120) break
+        }
+        if (best == 0) return 0
+        total += best
     }
+    return total
 }
 
-fun filterLocalTracks(tracks: List<NaviromTrack>, query: String): List<NaviromTrack> {
-    val trimmed = query.trim()
-    if (trimmed.isEmpty()) return tracks
-    return tracks.filter {
-        it.title.contains(trimmed, ignoreCase = true) ||
-            it.artist.contains(trimmed, ignoreCase = true) ||
-            it.album.contains(trimmed, ignoreCase = true)
+fun <T> searchAndRank(items: List<T>, query: String, fieldsOf: (T) -> List<String>): List<T> {
+    val tokens = searchTokens(query)
+    if (tokens.isEmpty()) return items
+    return items.asSequence()
+        .mapNotNull { item ->
+            val score = matchScore(fieldsOf(item), tokens)
+            if (score > 0) score to item else null
+        }
+        .sortedByDescending { it.first }
+        .map { it.second }
+        .toList()
+}
+
+fun filterLocalFolders(folders: List<LocalMusicFolder>, query: String): List<LocalMusicFolder> =
+    searchAndRank(folders, query) { folder ->
+        listOf(
+            normalizeSearchText(folder.name),
+            normalizeSearchText(folder.displayPath)
+        )
     }
-}
 
-fun filterLocalAlbums(albums: List<LocalAlbumGroup>, query: String): List<LocalAlbumGroup> {
-    val trimmed = query.trim()
-    if (trimmed.isEmpty()) return albums
-    return albums.filter { it.album.name.contains(trimmed, ignoreCase = true) }
-}
+fun filterLocalTracks(tracks: List<NaviromTrack>, query: String): List<NaviromTrack> =
+    searchAndRank(tracks, query) { track ->
+        listOf(
+            normalizeSearchText(track.title),
+            normalizeSearchText(track.artist),
+            normalizeSearchText(track.album)
+        )
+    }
 
-fun filterLocalArtists(artists: List<LocalArtistGroup>, query: String): List<LocalArtistGroup> {
-    val trimmed = query.trim()
-    if (trimmed.isEmpty()) return artists
-    return artists.filter { it.artist.name.contains(trimmed, ignoreCase = true) }
-}
+fun filterLocalAlbums(albums: List<LocalAlbumGroup>, query: String): List<LocalAlbumGroup> =
+    searchAndRank(albums, query) { group ->
+        listOf(
+            normalizeSearchText(group.album.name),
+            normalizeSearchText(group.album.artist)
+        )
+    }
+
+fun filterLocalArtists(artists: List<LocalArtistGroup>, query: String): List<LocalArtistGroup> =
+    searchAndRank(artists, query) { group ->
+        listOf(normalizeSearchText(group.artist.name))
+    }
 
 private fun albumKey(track: NaviromTrack): String =
     track.albumId.ifBlank { "local_album:${track.album.trim().lowercase()}" }
