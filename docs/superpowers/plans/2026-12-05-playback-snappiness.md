@@ -41,20 +41,20 @@
 - Consumes: Existing primary/secondary player state and sync predicate in `AudioPlayerController.startTicker()`.
 - Produces: `internal object PlaybackTickerPolicy` with `fun intervalMillis(syncActive: Boolean, primaryPlaying: Boolean, secondaryPlaying: Boolean): Long`; returns `100L` only when sync is active and both players are playing, otherwise `500L`.
 
-- [x] **Step 1: Write failing cadence policy tests**
+- [ ] **Step 1: Write failing cadence policy tests**
 
 Add `normalPlaybackUsesReducedCadence`, `activeDualDeckSyncUsesFastCadence`, `syncCadenceRequiresBothDecksPlaying`, and `inactiveSyncUsesNormalCadence` to `PlaybackTickerPolicyTest`. Assert the exact intervals above.
 
-- [x] **Step 2: Run the focused test and confirm it fails**
+- [ ] **Step 2: Run the focused test and confirm it fails**
 
 Run: `sh gradlew :app:testDebugUnitTest --tests com.labix.PlaybackTickerPolicyTest --rerun-tasks --no-build-cache`
 Expected: compilation/test failure because `PlaybackTickerPolicy` does not yet exist.
 
-- [x] **Step 3: Implement and wire the policy**
+- [ ] **Step 3: Implement and wire the policy**
 
 Add the pure policy with the specified signature and values. Replace the inline `tickInterval` expression in `AudioPlayerController.startTicker()` with a call to the policy, using the existing `isSyncActive`, `p1Playing`, and `p2Playing` values. Leave `seekTo`'s immediate state update and its order unchanged.
 
-- [x] **Step 4: Run focused tests and compile**
+- [ ] **Step 4: Run focused tests and compile**
 
 Run: `sh gradlew :app:testDebugUnitTest --tests com.labix.PlaybackTickerPolicyTest --rerun-tasks --no-build-cache`
 Expected: all four policy tests pass.
@@ -62,7 +62,7 @@ Expected: all four policy tests pass.
 Run: `sh gradlew :app:compileDebugKotlin`
 Expected: `BUILD SUCCESSFUL`.
 
-- [x] **Step 5: Commit the playback optimization**
+- [ ] **Step 5: Commit the playback optimization**
 
 ```bash
 git add app/src/main/java/com/labix/navirom/player/PlaybackTickerPolicy.kt app/src/main/java/com/labix/navirom/player/AudioPlayerController.kt app/src/test/java/com/labix/PlaybackTickerPolicyTest.kt
@@ -78,16 +78,16 @@ git commit -m "perf: reduce normal playback polling"
 - Consumes: `PlaybackTickerPolicy.intervalMillis` from Task 1.
 - Produces: Fresh full JVM test evidence for the playback optimization.
 
-- [x] **Step 1: Run the full JVM test suite fresh**
+- [ ] **Step 1: Run the full JVM test suite fresh**
 
 Run: `sh gradlew :app:testDebugUnitTest --rerun-tasks --no-build-cache`
 Expected: task succeeds; inspect XML results for zero failures and errors.
 
-- [x] **Step 2: Build debug sources**
+- [ ] **Step 2: Build debug sources**
 
 Run: `sh gradlew :app:compileDebugKotlin`
 Expected: `BUILD SUCCESSFUL`.
 
-- [x] **Step 3: Record device-only limitation**
+- [ ] **Step 3: Record device-only limitation**
 
 Confirm `adb devices -l` before reporting. If no device is attached, explicitly state that battery and interaction-latency changes remain unverified on-device.
