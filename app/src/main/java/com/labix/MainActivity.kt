@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         instanceRef = WeakReference(this)
         AppDiagnostics.init(applicationContext)
+        com.labix.navirom.data.api.HttpClientProvider.init(applicationContext)
 
         // Request notification permission on Android 13+ to ensure playback controls appear in shade
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

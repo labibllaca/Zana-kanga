@@ -9,7 +9,9 @@ import android.net.NetworkRequest
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.labix.navirom.data.api.ConnectionMonitor
 import com.labix.navirom.data.api.NaviromSubsonicClient
+import com.labix.navirom.data.api.ServerConnectionState
 import com.labix.navirom.data.cache.OfflineDownloadManager
 import com.labix.navirom.data.local.*
 import com.labix.navirom.data.lyrics.LyricsData
@@ -269,6 +271,9 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
     // Offline only mode toggle
     private val _isOfflineOnlyMode = MutableStateFlow(false)
     val isOfflineOnlyMode: StateFlow<Boolean> = _isOfflineOnlyMode.asStateFlow()
+
+    /** Server reachability owned by [ConnectionMonitor], observed by the UI. */
+    val connectionState: StateFlow<ServerConnectionState> = ConnectionMonitor.state
 
     // Data lists
     private val _albums = MutableStateFlow<List<NaviromAlbum>>(emptyList())
@@ -593,13 +598,16 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
+            // Re-check once connectivity is actually usable, then let the monitor
+            // own the heartbeat/backoff loop.
             checkConnectionState()
         }
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+            // Fires very often; ConnectionMonitor debounces the actual ping.
             checkConnectionState()
         }
         override fun onLost(network: Network) {
-            checkConnectionState()
+            ConnectionMonitor.onNetworkLost()
         }
     }
 
@@ -642,6 +650,8 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
         playerController.urlResolver = { url -> subsonicClient.resolveUrl(url) }
         playerController.smartShuffleProvider = { tracks -> smartShuffleTracks(tracks) }
         loadSearchHistoryFromPrefs()
+        ConnectionMonitor.attach(subsonicClient)
+        observeConnectionMonitor()
         loadActiveServerConfig()
         observePlaybackForLyricsAndStats()
 
@@ -1122,6 +1132,7 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
 
     fun setOfflineOnlyMode(enabled: Boolean) {
         _isOfflineOnlyMode.value = enabled
+        ConnectionMonitor.setOfflineOnly(enabled)
     }
 
     fun setServerConfig(server: ServerConfigEntity) {
@@ -1292,32 +1303,59 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
                 alternativeServerUrl = constructedAltUrl
             )
 
-            // Ping will automatically switch activeServerUrl to alternative if primary fails
-            val ping = subsonicClient.ping()
-            if (ping.isSuccess) {
-                val activeUrl = subsonicClient.activeServerUrl
+            if (_serverState.value.username != user) {
                 withContext(Dispatchers.Main) {
+                    _serverState.update { it.copy(username = user) }
+                }
+            }
+
+            // The monitor owns reachability: it pings, heartbeats while playing,
+            // backs off while down and fans the result out to every observer.
+            ConnectionMonitor.attach(subsonicClient)
+            ConnectionMonitor.requestPing()
+        }
+    }
+
+    private fun observeConnectionMonitor() {
+        viewModelScope.launch {
+            ConnectionMonitor.state.collect { conn ->
+                val previous = _serverState.value
+                // Background heartbeats must not flip the "connecting" UI state.
+                if (previous.isConnected != conn.isConnected) {
                     _serverState.update {
                         it.copy(
-                            serverUrl = if (activeUrl.isNotBlank()) activeUrl else it.serverUrl,
-                            isConnected = true,
-                            username = user
+                            isConnected = conn.isConnected,
+                            isConnecting = false,
+                            serverVersion = conn.serverLabel.ifBlank { it.serverVersion },
+                            serverUrl = if (conn.activeHost.isNotBlank()) conn.activeHost else it.serverUrl
                         )
                     }
-                    if (activeUrl.isNotBlank() && activeUrl != state.serverUrl) {
-                        syncLibrary()
-                    }
-                    // Continue/resume active search query if pending/present
+                } else if (conn.serverLabel.isNotBlank() && previous.serverVersion != conn.serverLabel) {
+                    _serverState.update { it.copy(serverVersion = conn.serverLabel) }
+                }
+
+                if (conn.isConnected && !previous.isConnected && previous.serverUrl.isNotBlank()) {
+                    // Server (or its alternative host) came back: resume the real
+                    // queue if a download fallback took over, then refresh metadata.
+                    playerController.resumeAfterServerReturn()
+                    syncLibrary()
                     val currentQuery = _searchQuery.value
                     if (currentQuery.isNotBlank() && !_isOfflineOnlyMode.value) {
                         onSearchQueryChange(currentQuery)
                     }
                 }
-            } else {
-                withContext(Dispatchers.Main) {
-                    _serverState.update { it.copy(isConnected = false) }
-                }
             }
+        }
+
+        viewModelScope.launch {
+            playerController.playbackState
+                .map { it.isPlaying }
+                .distinctUntilChanged()
+                .collect { ConnectionMonitor.setPlaybackActive(it) }
+        }
+
+        viewModelScope.launch {
+            _isOfflineOnlyMode.collect { ConnectionMonitor.setOfflineOnly(it) }
         }
     }
 
@@ -1819,6 +1857,9 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
                             Log.w(TAG, "Failed to persist server config to database", e)
                         }
                     }
+
+                    ConnectionMonitor.attach(subsonicClient)
+                    ConnectionMonitor.requestPing()
 
                     // Load music folders
                     viewModelScope.launch {

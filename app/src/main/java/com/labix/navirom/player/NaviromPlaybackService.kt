@@ -45,6 +45,7 @@ class NaviromPlaybackService : MediaBrowserService() {
     private var lastNotifiedIsPlaying: Boolean? = null
     private var lastNotifiedBitmap: Bitmap? = null
     private var lastNotifiedAlarmActive: Boolean = false
+    private var lastNotifiedStatus: String? = null
     private var isForegroundService = false
         set(value) {
             field = value
@@ -149,6 +150,9 @@ class NaviromPlaybackService : MediaBrowserService() {
         val controller = AudioPlayerController.getInstance(this)
         if (controller.urlResolver == null) {
             controller.urlResolver = { url -> subsonicClient.resolveUrl(url) }
+        }
+        if (controller.urlAlternativeResolver == null) {
+            controller.urlAlternativeResolver = { url -> subsonicClient.resolveUrlOnOtherHost(url) }
         }
         activePlayerController = WeakReference(controller)
         return controller
@@ -819,6 +823,7 @@ class NaviromPlaybackService : MediaBrowserService() {
 
         // Update Metadata & Notification
         val isActiveForeground = state.isPlaying || state.isBuffering
+        val statusText = notificationStatusText(state)
         if (lastCoverUrl != track.coverArtUrl) {
             lastCoverUrl = track.coverArtUrl
             try {
@@ -826,19 +831,27 @@ class NaviromPlaybackService : MediaBrowserService() {
             } catch (_: Exception) {}
             cachedBitmap = null
             updateMediaSessionMetadata(track, state.durationMs, null)
-            showNotification(track, isActiveForeground, null, state.isWakeAlarmActive)
+            showNotification(track, isActiveForeground, null, state.isWakeAlarmActive, statusText)
             serviceScope.launch(Dispatchers.IO) {
                 val bitmap = loadCoverArtBitmap(track.coverArtUrl)
                 cachedBitmap = bitmap
                 withContext(Dispatchers.Main) {
                     updateMediaSessionMetadata(track, state.durationMs, bitmap)
-                    showNotification(track, isActiveForeground, bitmap, state.isWakeAlarmActive)
+                    showNotification(track, isActiveForeground, bitmap, state.isWakeAlarmActive, statusText)
                 }
             }
         } else {
             updateMediaSessionMetadata(track, state.durationMs, cachedBitmap)
-            showNotification(track, isActiveForeground, cachedBitmap, state.isWakeAlarmActive)
+            showNotification(track, isActiveForeground, cachedBitmap, state.isWakeAlarmActive, statusText)
         }
+    }
+
+    /** "Buffering…" / "Offline…" in the notification while the track is stalled. */
+    private fun notificationStatusText(state: PlaybackState): String? = when {
+        state.isBuffering && state.errorMessage != null -> state.errorMessage
+        state.isBuffering -> "Buffering…"
+        state.errorMessage != null -> state.errorMessage
+        else -> null
     }
 
     private fun updateMediaSessionPlaybackState(state: PlaybackState) {
@@ -907,7 +920,8 @@ class NaviromPlaybackService : MediaBrowserService() {
         track: NaviromTrack,
         isPlaying: Boolean,
         coverBitmap: Bitmap?,
-        isWakeAlarmActive: Boolean = false
+        isWakeAlarmActive: Boolean = false,
+        statusText: String? = null
     ) {
         val session = mediaSession ?: return
 
@@ -916,7 +930,8 @@ class NaviromPlaybackService : MediaBrowserService() {
             lastNotifiedTrackId == track.id &&
             lastNotifiedIsPlaying == isPlaying &&
             lastNotifiedBitmap == coverBitmap &&
-            lastNotifiedAlarmActive == isWakeAlarmActive
+            lastNotifiedAlarmActive == isWakeAlarmActive &&
+            lastNotifiedStatus == statusText
         ) {
             return
         }
@@ -925,6 +940,7 @@ class NaviromPlaybackService : MediaBrowserService() {
         lastNotifiedIsPlaying = isPlaying
         lastNotifiedBitmap = coverBitmap
         lastNotifiedAlarmActive = isWakeAlarmActive
+        lastNotifiedStatus = statusText
 
         val contentIntent = PendingIntent.getActivity(
             this,
@@ -992,7 +1008,7 @@ class NaviromPlaybackService : MediaBrowserService() {
         notifBuilder
             .setSmallIcon(R.drawable.ic_notif_music)
             .setContentTitle(track.title)
-            .setContentText("${track.artist} • ${track.album}")
+            .setContentText(statusText ?: "${track.artist} • ${track.album}")
             .setContentIntent(contentIntent)
             .setDeleteIntent(deleteServiceIntent)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -1132,6 +1148,9 @@ class NaviromPlaybackService : MediaBrowserService() {
             }
         } catch (_: Throwable) {}
         isForegroundService = false
+        try {
+            getOrInitPlayerController().releasePlaybackLocksIfIdle()
+        } catch (_: Throwable) {}
         super.onDestroy()
         serviceScope.cancel()
         try {

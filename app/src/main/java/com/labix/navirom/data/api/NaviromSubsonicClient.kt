@@ -6,6 +6,7 @@ import com.labix.navirom.data.model.*
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -32,15 +33,22 @@ class NaviromSubsonicClient(
     var alternativeServerUrl: String = ""
 
     @Volatile
+    private var lastPrimaryProbeAt = 0L
+
+    @Volatile
     var activeServerUrl: String = ""
 
     var username: String = ""
     var password: String = ""
-    var useTokenAuth: Boolean = true
     var clientName: String = "Navirom"
     var apiVersion: String = "1.16.1"
     var activeMusicFolderId: String? = null
 
+    /**
+     * [useTokenAuth] is kept for call-site compatibility and ignored: Subsonic
+     * salted-token auth is the only mode, the password never goes in a URL.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun configure(
         serverUrl: String,
         username: String,
@@ -69,7 +77,6 @@ class NaviromSubsonicClient(
 
         this.username = username.trim()
         this.password = password
-        this.useTokenAuth = useTokenAuth
 
         // Default active server URL to primary if not set or invalid
         if (this.activeServerUrl.isBlank() || (this.activeServerUrl != this.serverUrl && this.activeServerUrl != this.alternativeServerUrl)) {
@@ -98,14 +105,10 @@ class NaviromSubsonicClient(
         httpUrlBuilder.addQueryParameter("c", clientName)
         httpUrlBuilder.addQueryParameter("f", "json")
 
-        if (useTokenAuth) {
-            val salt = UUID.randomUUID().toString().replace("-", "").take(12)
-            val token = md5(password + salt)
-            httpUrlBuilder.addQueryParameter("t", token)
-            httpUrlBuilder.addQueryParameter("s", salt)
-        } else {
-            httpUrlBuilder.addQueryParameter("p", password)
-        }
+        val salt = UUID.randomUUID().toString().replace("-", "").take(12)
+        val token = md5(password + salt)
+        httpUrlBuilder.addQueryParameter("t", token)
+        httpUrlBuilder.addQueryParameter("s", salt)
 
         queryParams.forEach { (key, value) ->
             httpUrlBuilder.addQueryParameter(key, value)
@@ -143,151 +146,175 @@ class NaviromSubsonicClient(
         return url?.toString() ?: ""
     }
 
-    private fun getAlternativeUrl(): String? {
-        return if (activeServerUrl == serverUrl) {
-            if (alternativeServerUrl.isNotBlank()) alternativeServerUrl else null
-        } else {
-            if (serverUrl.isNotBlank()) serverUrl else null
+    private enum class FailureKind { UNREACHABLE, HTTP, AUTH, BAD_RESPONSE }
+
+    private class AttemptFailure(
+        val kind: FailureKind,
+        val cause: Throwable,
+        val statusCode: Int? = null
+    )
+
+    private sealed interface Attempt<out T> {
+        data class Success<T>(val value: T) : Attempt<T>
+        data class Failure(val error: AttemptFailure) : Attempt<Nothing>
+    }
+
+    private fun activeBaseUrl(): String = if (activeServerUrl.isNotBlank()) activeServerUrl else serverUrl
+
+    /** The configured host that is not currently active, if any. */
+    private fun otherBaseUrl(): String? {
+        val other = if (activeServerUrl == serverUrl) alternativeServerUrl else serverUrl
+        return other.takeIf { it.isNotBlank() && it != activeServerUrl }
+    }
+
+    /** Rebuilds a stored stream/cover-art URL against the other configured host. */
+    fun resolveUrlOnOtherHost(url: String): String? {
+        if (url.isBlank()) return null
+        val target = otherBaseUrl() ?: return null
+        val from = when {
+            serverUrl.isNotBlank() && url.startsWith(serverUrl) -> serverUrl
+            alternativeServerUrl.isNotBlank() && url.startsWith(alternativeServerUrl) -> alternativeServerUrl
+            else -> return null
+        }
+        if (from == target) return null
+        return target + url.removePrefix(from)
+    }
+
+    private fun isRetryable(kind: FailureKind, statusCode: Int?): Boolean = when (kind) {
+        FailureKind.UNREACHABLE -> true
+        FailureKind.HTTP -> statusCode == null || statusCode >= 500 || statusCode == 408 || statusCode == 429
+        else -> false
+    }
+
+    /**
+     * While the alternative host is active, periodically probe the primary and
+     * switch back as soon as it recovers instead of staying parked on the backup.
+     */
+    private suspend fun maybeReprobePrimary() {
+        if (serverUrl.isBlank() || activeServerUrl == serverUrl) return
+        val now = System.currentTimeMillis()
+        if (now - lastPrimaryProbeAt < PRIMARY_REPROBE_INTERVAL_MS) return
+        lastPrimaryProbeAt = now
+        if (probeServer(serverUrl)) {
+            Log.i("SubsonicClient", "Primary server recovered, switching back")
+            synchronized(this) { activeServerUrl = serverUrl }
         }
     }
 
+    private fun <T> attemptRequest(
+        url: HttpUrl,
+        transform: (SubsonicRootResponse) -> T
+    ): Attempt<T> {
+        return try {
+            val request = Request.Builder().url(url).build()
+            okHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val kind = if (response.code == 401 || response.code == 403) FailureKind.AUTH else FailureKind.HTTP
+                    return Attempt.Failure(
+                        AttemptFailure(kind, Exception("HTTP Error: ${response.code}"), response.code)
+                    )
+                }
+                val bodyString = response.body?.string()
+                    ?: return Attempt.Failure(AttemptFailure(FailureKind.BAD_RESPONSE, Exception("Empty response body")))
+                val root = rootAdapter.fromJson(bodyString)
+                    ?: return Attempt.Failure(AttemptFailure(FailureKind.BAD_RESPONSE, Exception("Failed to parse JSON")))
+                val subResponse = root.subsonicResponse
+                    ?: return Attempt.Failure(
+                        AttemptFailure(FailureKind.BAD_RESPONSE, Exception("Missing Subsonic response object"))
+                    )
+                if (subResponse.status != "ok") {
+                    val code = subResponse.error?.code ?: -1
+                    val message = subResponse.error?.message ?: "Subsonic Error Code $code"
+                    val kind = if (code in 40..44) FailureKind.AUTH else FailureKind.BAD_RESPONSE
+                    return Attempt.Failure(AttemptFailure(kind, Exception(message), code))
+                }
+                Attempt.Success(transform(root))
+            }
+        } catch (e: Exception) {
+            Attempt.Failure(AttemptFailure(FailureKind.UNREACHABLE, e))
+        }
+    }
+
+    private fun logRequestFailure(endpoint: String, error: AttemptFailure) {
+        val host = UrlRedaction.redact(activeBaseUrl())
+        if (error.kind == FailureKind.AUTH) {
+            Log.w("SubsonicClient", "Auth failure for '$endpoint': ${error.cause.message}")
+            return
+        }
+        if (endpoint.startsWith("getLyrics")) {
+            Log.d("SubsonicClient", "Lyrics lookup for '$endpoint' failed: ${error.cause.message}")
+            return
+        }
+        val code = when (error.kind) {
+            FailureKind.UNREACHABLE -> DiagnosticCodes.NET_CONNECT_FAIL_201
+            FailureKind.HTTP -> DiagnosticCodes.NET_HTTP_ERROR_202
+            else -> DiagnosticCodes.NET_JSON_PARSE_203
+        }
+        // Never log the request URL: the Subsonic token/salt lives in its query string.
+        AppDiagnostics.logError(
+            errorCode = code,
+            tag = "SubsonicClient",
+            message = "Request '$endpoint' failed on $host: ${error.cause.message}",
+            throwable = error.cause.takeIf { error.kind == FailureKind.UNREACHABLE },
+            contextInfo = "Host: $host (query parameters redacted)"
+        )
+    }
+
+    /**
+     * One request with: bounded retry on the same host, then a live probe of the
+     * other host before switching. Auth and malformed-response failures are never
+     * failed over.
+     */
     private suspend fun <T> executeRequest(
         endpoint: String,
         params: Map<String, String> = emptyMap(),
         transform: (SubsonicRootResponse) -> T
     ): Result<T> = withContext(Dispatchers.IO) {
-        var url = buildUrl(endpoint, params)
-        if (url == null) {
-            val altUrl = getAlternativeUrl()
-            if (altUrl != null && altUrl != activeServerUrl) {
-                activeServerUrl = altUrl
-                url = buildUrl(endpoint, params)
+        if (username.isBlank() || activeBaseUrl().isBlank()) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Username or server URL is not configured for $endpoint")
+            )
+        }
+
+        maybeReprobePrimary()
+
+        var failure: AttemptFailure? = null
+        var attemptIndex = 0
+        while (attemptIndex < SAME_HOST_ATTEMPTS) {
+            val url = buildUrl(endpoint, params)
+                ?: return@withContext Result.failure(IllegalArgumentException("Invalid server URL for $endpoint"))
+            when (val attempt = attemptRequest(url, transform)) {
+                is Attempt.Success -> return@withContext Result.success(attempt.value)
+                is Attempt.Failure -> {
+                    failure = attempt.error
+                    if (!isRetryable(attempt.error.kind, attempt.error.statusCode)) break
+                    if (attemptIndex < SAME_HOST_ATTEMPTS - 1) delay(RETRY_BACKOFF_MS)
+                }
+            }
+            attemptIndex++
+        }
+
+        val lastFailure = failure ?: AttemptFailure(FailureKind.UNREACHABLE, Exception("Request failed"))
+        var finalFailure = lastFailure
+        val failoverHost = otherBaseUrl()
+        if (failoverHost != null && isRetryable(lastFailure.kind, lastFailure.statusCode)) {
+            Log.w("SubsonicClient", "Request '$endpoint' failed, probing alternative host")
+            if (probeServer(failoverHost)) {
+                synchronized(this@NaviromSubsonicClient) { activeServerUrl = failoverHost }
+                val url = buildUrl(endpoint, params)
+                if (url != null) {
+                    when (val attempt = attemptRequest(url, transform)) {
+                        is Attempt.Success -> return@withContext Result.success(attempt.value)
+                        is Attempt.Failure -> finalFailure = attempt.error
+                    }
+                }
+            } else {
+                Log.w("SubsonicClient", "Alternative host did not answer the probe; staying on current host")
             }
         }
 
-        if (url == null) {
-            return@withContext Result.failure(IllegalArgumentException("Username or server URL is not configured for $endpoint"))
-        }
-
-        try {
-            val request = Request.Builder().url(url).build()
-            okHttpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    val altUrl = getAlternativeUrl()
-                    if (altUrl != null && altUrl != activeServerUrl) {
-                        Log.w("SubsonicClient", "HTTP ${response.code} for '$endpoint', trying alternative: $altUrl")
-                        activeServerUrl = altUrl
-                        val retryUrl = buildUrl(endpoint, params)
-                        if (retryUrl != null) {
-                            try {
-                                val retryRequest = Request.Builder().url(retryUrl).build()
-                                okHttpClient.newCall(retryRequest).execute().use { retryResponse ->
-                                    if (retryResponse.isSuccessful) {
-                                        val bodyString = retryResponse.body?.string()
-                                        if (bodyString != null) {
-                                            val root = rootAdapter.fromJson(bodyString)
-                                            val sub = root?.subsonicResponse
-                                            if (sub != null && sub.status == "ok") {
-                                                return@withContext Result.success(transform(root))
-                                            }
-                                        }
-                                    }
-                                }
-                            } catch (re: Exception) {
-                                Log.e("SubsonicClient", "Retry on alternative URL failed during HTTP error", re)
-                            }
-                        }
-                    }
-                    val msg = "HTTP ${response.code} for endpoint '$endpoint'"
-                    AppDiagnostics.logError(DiagnosticCodes.NET_HTTP_ERROR_202, "SubsonicClient", msg, contextInfo = "URL: $url")
-                    return@withContext Result.failure(Exception("HTTP Error: ${response.code}"))
-                }
-
-                val bodyString = response.body?.string()
-                if (bodyString == null) {
-                    AppDiagnostics.logError(DiagnosticCodes.NET_HTTP_ERROR_202, "SubsonicClient", "Empty body for endpoint '$endpoint'")
-                    return@withContext Result.failure(Exception("Empty response body"))
-                }
-
-                val root = rootAdapter.fromJson(bodyString)
-                if (root == null) {
-                    AppDiagnostics.logError(DiagnosticCodes.NET_JSON_PARSE_203, "SubsonicClient", "Failed to parse JSON for endpoint '$endpoint'")
-                    return@withContext Result.failure(Exception("Failed to parse JSON"))
-                }
-
-                val subResponse = root.subsonicResponse
-                if (subResponse == null) {
-                    AppDiagnostics.logError(DiagnosticCodes.NET_JSON_PARSE_203, "SubsonicClient", "Missing Subsonic response object for '$endpoint'")
-                    return@withContext Result.failure(Exception("Missing Subsonic response object"))
-                }
-
-                if (subResponse.status != "ok") {
-                    val altUrl = getAlternativeUrl()
-                    if (altUrl != null && altUrl != activeServerUrl) {
-                        Log.w("SubsonicClient", "Subsonic status not ok for '$endpoint', trying alternative: $altUrl")
-                        activeServerUrl = altUrl
-                        val retryUrl = buildUrl(endpoint, params)
-                        if (retryUrl != null) {
-                            try {
-                                val retryRequest = Request.Builder().url(retryUrl).build()
-                                okHttpClient.newCall(retryRequest).execute().use { retryResponse ->
-                                    if (retryResponse.isSuccessful) {
-                                        val retryBody = retryResponse.body?.string()
-                                        if (retryBody != null) {
-                                            val retryRoot = rootAdapter.fromJson(retryBody)
-                                            val retrySub = retryRoot?.subsonicResponse
-                                            if (retrySub != null && retrySub.status == "ok") {
-                                                return@withContext Result.success(transform(retryRoot))
-                                            }
-                                        }
-                                    }
-                                }
-                            } catch (re: Exception) {
-                                Log.e("SubsonicClient", "Retry on alternative URL failed after status error", re)
-                            }
-                        }
-                    }
-                    val errorMsg = subResponse.error?.message ?: "Subsonic Error Code ${subResponse.error?.code ?: -1}"
-                    val errorCode = subResponse.error?.code ?: -1
-                    if (errorCode != 70 && !endpoint.startsWith("getLyrics")) {
-                        AppDiagnostics.logError(DiagnosticCodes.NET_HTTP_ERROR_202, "SubsonicClient", "Subsonic API Error on '$endpoint': $errorMsg", contextInfo = "Code: $errorCode")
-                    } else {
-                        Log.d("SubsonicClient", "Subsonic API response not ok for '$endpoint': $errorMsg (code $errorCode)")
-                    }
-                    return@withContext Result.failure(Exception(errorMsg))
-                }
-
-                Result.success(transform(root))
-            }
-        } catch (e: Exception) {
-            val altUrl = getAlternativeUrl()
-            if (altUrl != null && altUrl != activeServerUrl) {
-                Log.w("SubsonicClient", "Request failed: ${e.message}, trying alternative: $altUrl")
-                activeServerUrl = altUrl
-                val retryUrl = buildUrl(endpoint, params)
-                if (retryUrl != null) {
-                    try {
-                        val retryRequest = Request.Builder().url(retryUrl).build()
-                        okHttpClient.newCall(retryRequest).execute().use { retryResponse ->
-                            if (retryResponse.isSuccessful) {
-                                val bodyString = retryResponse.body?.string()
-                                if (bodyString != null) {
-                                    val root = rootAdapter.fromJson(bodyString)
-                                    val sub = root?.subsonicResponse
-                                    if (sub != null && sub.status == "ok") {
-                                        return@withContext Result.success(transform(root))
-                                    }
-                                }
-                            }
-                        }
-                    } catch (re: Exception) {
-                        Log.e("SubsonicClient", "Retry on alternative URL failed during exception", re)
-                    }
-                }
-            }
-            AppDiagnostics.logError(DiagnosticCodes.NET_CONNECT_FAIL_201, "SubsonicClient", "Network request failed for endpoint '$endpoint': ${e.message}", e, contextInfo = "URL: $url")
-            Result.failure(e)
-        }
+        logRequestFailure(endpoint, finalFailure)
+        Result.failure(finalFailure.cause)
     }
 
     suspend fun ping(): Result<String> {
@@ -306,12 +333,10 @@ class NaviromSubsonicClient(
         val pingUrl = "$cleanUrl/rest/ping.view?u=probe&v=1.16.1&c=Navirom&f=json".toHttpUrlOrNull() ?: return@withContext false
 
         try {
-            val probeClient = okHttpClient.newBuilder()
-                .connectTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
-                .readTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
-                .build()
-
             val request = Request.Builder().url(pingUrl).build()
+            val probeClient = okHttpClient.newBuilder()
+                .callTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .build()
             probeClient.newCall(request).execute().use { response ->
                 val body = response.body?.string() ?: ""
                 body.contains("subsonic-response", ignoreCase = true) || (response.isSuccessful && body.contains("status"))
@@ -754,6 +779,10 @@ class NaviromSubsonicClient(
     }
 
     companion object {
+        private const val SAME_HOST_ATTEMPTS = 2
+        private const val RETRY_BACKOFF_MS = 300L
+        private const val PRIMARY_REPROBE_INTERVAL_MS = 30_000L
+
         fun buildAlternativeUrl(defaultProtocol: String, alternativeHost: String, defaultPort: String): String {
             val trimmed = alternativeHost.trim()
             if (trimmed.isBlank()) return ""

@@ -10,12 +10,16 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.PlaybackParams
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.labix.navirom.data.api.HttpClientProvider
+import com.labix.navirom.data.api.UrlRedaction
 import com.labix.navirom.data.cache.OfflineDownloadManager
 import com.labix.navirom.data.local.CachedTrackDao
 import com.labix.navirom.data.local.NaviromDatabase
@@ -36,6 +40,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
+import okhttp3.Request
 import java.io.File
 
 import com.labix.navirom.diagnostics.AppDiagnostics
@@ -49,9 +54,12 @@ class AudioPlayerController(
     private val playbackQueueDao: PlaybackQueueDao
 ) {
     var urlResolver: ((String) -> String)? = null
+    /** Resolves the same stream URL against the other configured server host. */
+    var urlAlternativeResolver: ((String) -> String?)? = null
     var smartShuffleProvider: ((List<NaviromTrack>) -> List<NaviromTrack>)? = null
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val okHttpClient = HttpClientProvider.client
     private var mediaPlayer: MediaPlayer? = null
     private var fadingOutPlayer: MediaPlayer? = null
     private var crossfadeJob: Job? = null
@@ -186,6 +194,15 @@ class AudioPlayerController(
                 wakeLock?.acquire(45 * 60 * 1000L)
             }
         } catch (_: Exception) {}
+    }
+
+    /**
+     * Drops CPU/Wi-Fi locks when playback is idle. Called from the playback
+     * service so a process teardown cannot leave them held.
+     */
+    fun releasePlaybackLocksIfIdle() {
+        val state = _playbackState.value
+        if (!state.isPlaying && !state.isBuffering) releaseWifiLock()
     }
 
     private fun releaseWifiLock() {
@@ -466,6 +483,50 @@ class AudioPlayerController(
     val currentIndex: StateFlow<Int> = _currentIndex.asStateFlow()
 
     private var originalQueueList: List<NaviromTrack> = emptyList()
+
+    // Stream resilience bookkeeping
+    private var currentErrorAttempts = 0
+    private var retryJob: Job? = null
+    private var pendingResumePositionMs = 0L
+    private var overrideStreamUrl: String? = null
+    private var waitingForNetwork = false
+    @Volatile
+    private var networkAvailable = true
+    private var lastObservedPositionMs = -1L
+    private var lastPositionChangeMs = 0L
+    private var stallReported = false
+
+    private data class OfflineFallbackSnapshot(
+        val queue: List<NaviromTrack>,
+        val index: Int,
+        val positionMs: Long
+    )
+
+    private var offlineFallbackSnapshot: OfflineFallbackSnapshot? = null
+    private var offlineFallbackTrackIds: Set<String> = emptySet()
+
+    private val connectivityManager: ConnectivityManager?
+        get() = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            networkAvailable = true
+            if (waitingForNetwork) {
+                scope.launch { resumeAfterNetworkReturn() }
+            }
+        }
+
+        override fun onLost(network: Network) {
+            networkAvailable = false
+            val state = _playbackState.value
+            if (state.isPlaying || state.isBuffering) {
+                waitingForNetwork = true
+                _playbackState.update {
+                    it.copy(isBuffering = false, errorMessage = "Offline – waiting for network")
+                }
+            }
+        }
+    }
 
     private var tickerJob: Job? = null
     private var sleepTimerJob: Job? = null
@@ -749,6 +810,8 @@ class AudioPlayerController(
 
     private suspend fun checkQueueRecursively(queueList: List<NaviromTrack>, index: Int, maxChecks: Int = 2) {
         if (index !in queueList.indices || maxChecks <= 0) return
+        // Probing costs a counted stream request; skip it while there is no network.
+        if (!networkAvailable) return
 
         val track = queueList[index]
         if (_playbackState.value.unplayableTrackIds.contains(track.id)) {
@@ -805,20 +868,17 @@ class AudioPlayerController(
             return true
         }
 
-        // 3. Network URL probe (safely closing all streams)
+        // 3. Network probe through the shared OkHttp client (system TLS, pooled)
+        //    instead of a hand-rolled HttpURLConnection.
+        if (!networkAvailable) return false
         return try {
-            val connection = (java.net.URL(resolvedUrl).openConnection() as java.net.HttpURLConnection).apply {
-                requestMethod = "GET"
-                setRequestProperty("Range", "bytes=0-100")
-                connectTimeout = 3000
-                readTimeout = 3000
-                instanceFollowRedirects = true
+            val request = Request.Builder()
+                .url(resolvedUrl)
+                .header("Range", "bytes=0-100")
+                .build()
+            okHttpClient.newCall(request).execute().use { response ->
+                response.code in 200..299 || response.code == 206
             }
-            val responseCode = connection.responseCode
-            try { connection.inputStream?.close() } catch (_: Exception) {}
-            try { connection.errorStream?.close() } catch (_: Exception) {}
-            connection.disconnect()
-            responseCode in 200..299 || responseCode == 206
         } catch (e: Exception) {
             Log.w("AudioPlayerController", "Track '${track.title}' failed playability check: ${e.message}")
             false
@@ -853,6 +913,7 @@ class AudioPlayerController(
 
     init {
         initMediaPlayer()
+        registerNetworkCallback()
         restoreQueueFromRoom()
         scope.launch {
             _playbackState
@@ -1082,38 +1143,212 @@ class AudioPlayerController(
             }
             setOnErrorListener { mp, what, extra ->
                 if (mp == mediaPlayer) {
-                    val current = _playbackState.value.currentTrack
-                    val errMsg = "MediaPlayer error: what=$what, extra=$extra"
-                    Log.e("AudioPlayer", errMsg)
-                    AppDiagnostics.logError(
-                        errorCode = DiagnosticCodes.PLAYER_PLAYBACK_ERR_303,
-                        tag = "AudioPlayer",
-                        message = errMsg,
-                        contextInfo = "Track: ${current?.title}"
-                    )
-                    
-                    // -38 is MEDIA_ERROR_INVALID_OPERATION, which is a state machine warning (not a media stream error).
-                    // We must ignore it to prevent false skip-to-next and marking tracks as unplayable.
-                    if (what == -38 || extra == -38) {
-                        Log.w("AudioPlayer", "Ignoring non-fatal invalid operation error (-38)")
-                        return@setOnErrorListener true
-                    }
-
-                    if (current != null) {
-                        markTrackUnplayable(current.id)
-                        skipToNextPlayableOrStop()
-                    } else {
-                        _playbackState.update {
-                            it.copy(
-                                isPlaying = false,
-                                isBuffering = false,
-                                errorMessage = "Playback error ($what, $extra)"
-                            )
-                        }
-                    }
+                    handlePlaybackError(what, extra)
                 }
                 true
             }
+        }
+    }
+
+    private fun handlePlaybackError(what: Int, extra: Int) {
+        val track = _playbackState.value.currentTrack
+        when (PlaybackFailurePolicy.classify(what, extra)) {
+            PlaybackFailureKind.IGNORED -> {
+                Log.w("AudioPlayer", "Ignoring non-fatal MediaPlayer warning (what=$what, extra=$extra)")
+            }
+            PlaybackFailureKind.FATAL -> {
+                logPlaybackFailure(track, what, extra)
+                _playbackState.update {
+                    it.copy(isPlaying = false, isBuffering = false, errorMessage = "Track not playable – skipped")
+                }
+                if (track != null) {
+                    markTrackUnplayable(track.id)
+                    skipToNextPlayableOrStop()
+                }
+            }
+            PlaybackFailureKind.TRANSIENT -> {
+                logPlaybackFailure(track, what, extra)
+                if (track != null) {
+                    retryCurrentTrack(track)
+                } else {
+                    _playbackState.update {
+                        it.copy(isPlaying = false, isBuffering = false, errorMessage = "Playback error – press play to retry")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun logPlaybackFailure(track: NaviromTrack?, what: Int, extra: Int) {
+        val message = "MediaPlayer error: what=$what, extra=$extra"
+        Log.e("AudioPlayer", message)
+        AppDiagnostics.logError(
+            errorCode = DiagnosticCodes.PLAYER_PLAYBACK_ERR_303,
+            tag = "AudioPlayer",
+            message = message,
+            contextInfo = "Track: ${track?.title}"
+        )
+    }
+
+    /**
+     * Retries the current stream on the same host with backoff, then once against
+     * the alternative host, and only then gives up. Without network the track is
+     * never blacklisted: playback waits and resumes by itself.
+     */
+    private fun retryCurrentTrack(track: NaviromTrack) {
+        if (!PlaybackFailurePolicy.hasAttemptsLeft(currentErrorAttempts)) {
+            if (!networkAvailable) {
+                waitingForNetwork = true
+                _playbackState.update {
+                    it.copy(isPlaying = false, isBuffering = false, errorMessage = "Offline – waiting for network")
+                }
+                return
+            }
+            currentErrorAttempts = 0
+            Log.w("AudioPlayer", "Giving up on '${track.title}' after retries")
+            // Server is gone but the network is up: keep playing downloads
+            // instead of silently skipping through the queue.
+            if (startOfflineFallback()) return
+            _playbackState.update {
+                it.copy(isPlaying = false, isBuffering = false, errorMessage = "Server unreachable – skipped this track")
+            }
+            markTrackUnplayable(track.id)
+            skipToNextPlayableOrStop()
+            return
+        }
+
+        currentErrorAttempts++
+        val attempt = currentErrorAttempts
+        val delayMs = PlaybackFailurePolicy.retryDelayMs(attempt)
+        val useOtherHost = PlaybackFailurePolicy.shouldTryOtherHost(attempt)
+        _playbackState.update {
+            it.copy(
+                isBuffering = true,
+                isPlaying = false,
+                errorMessage = "Reconnecting… (attempt $attempt/${PlaybackFailurePolicy.MAX_RETRIES})"
+            )
+        }
+
+        retryJob?.cancel()
+        retryJob = scope.launch {
+            delay(delayMs)
+            val state = _playbackState.value
+            if (state.currentTrack?.id != track.id) return@launch
+            pendingResumePositionMs = state.currentPositionMs
+            if (useOtherHost) {
+                overrideStreamUrl = urlAlternativeResolver?.invoke(track.streamUrl)
+            }
+            playCurrentTrack(isRetry = true)
+        }
+    }
+
+    private fun resumeAfterNetworkReturn() {
+        if (!waitingForNetwork) return
+        waitingForNetwork = false
+        if (restoreOfflineFallbackIfActive()) return
+        val track = _playbackState.value.currentTrack ?: return
+        currentErrorAttempts = 0
+        pendingResumePositionMs = _playbackState.value.currentPositionMs
+        _playbackState.update { it.copy(isBuffering = true, errorMessage = "Network back – resuming") }
+        playCurrentTrack(isRetry = true)
+    }
+
+    /**
+     * Offline fallback: when the server cannot be reached, keep the music going
+     * with downloaded tracks instead of silently skipping through the queue.
+     */
+    private fun startOfflineFallback(): Boolean {
+        if (offlineFallbackSnapshot != null) return false
+        val state = _playbackState.value
+        val currentQueue = _queue.value
+        val index = _currentIndex.value
+        if (currentQueue.isEmpty() || index !in currentQueue.indices) return false
+        offlineFallbackSnapshot = OfflineFallbackSnapshot(
+            queue = currentQueue,
+            index = index,
+            positionMs = state.currentPositionMs
+        )
+
+        scope.launch {
+            val downloaded = withContext(Dispatchers.IO) {
+                try {
+                    cachedTrackDao.getAllCachedTracks().firstOrNull().orEmpty()
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }.mapNotNull { entity ->
+                val path = entity.localFilePath
+                if (path.isBlank() || !File(path).exists()) null
+                else NaviromTrack(
+                    id = entity.id,
+                    title = entity.title,
+                    artist = entity.artist,
+                    artistId = entity.artistId,
+                    album = entity.album,
+                    albumId = entity.albumId,
+                    durationSeconds = entity.durationSeconds,
+                    coverArtUrl = entity.coverArtUrl,
+                    streamUrl = "",
+                    localFilePath = path,
+                    year = entity.year,
+                    genre = entity.genre,
+                    bitRate = entity.bitRate,
+                    suffix = entity.format,
+                    isCached = true,
+                    sizeBytes = entity.fileSizeBytes
+                )
+            }
+
+            if (downloaded.isEmpty()) {
+                offlineFallbackSnapshot = null
+                _playbackState.update {
+                    it.copy(isPlaying = false, isBuffering = false, errorMessage = "Server unreachable – skipped this track")
+                }
+                _playbackState.value.currentTrack?.let { markTrackUnplayable(it.id) }
+                skipToNextPlayableOrStop()
+                return@launch
+            }
+
+            offlineFallbackTrackIds = downloaded.map { it.id }.toSet()
+            _playbackState.update {
+                it.copy(errorMessage = "Server offline – playing ${downloaded.size} downloaded tracks")
+            }
+            playTrackList(downloaded, 0)
+        }
+        return true
+    }
+
+    private fun restoreOfflineFallbackIfActive(): Boolean {
+        val snapshot = offlineFallbackSnapshot ?: return false
+        offlineFallbackSnapshot = null
+        val playingId = _playbackState.value.currentTrack?.id
+        val stillInFallback = playingId == null || playingId in offlineFallbackTrackIds
+        offlineFallbackTrackIds = emptySet()
+        // The user may have picked something else while offline; don't hijack it.
+        if (!stillInFallback || snapshot.queue.isEmpty()) return false
+        val index = snapshot.index.coerceIn(0, snapshot.queue.lastIndex)
+        _queue.value = snapshot.queue
+        originalQueueList = snapshot.queue
+        persistQueueToRoom(snapshot.queue)
+        _currentIndex.value = index
+        currentErrorAttempts = 0
+        pendingResumePositionMs = snapshot.positionMs
+        _playbackState.update { it.copy(errorMessage = null) }
+        playCurrentTrack(isRetry = true)
+        return true
+    }
+
+    /** Called when the server answers again after an offline fallback started. */
+    fun resumeAfterServerReturn(): Boolean {
+        waitingForNetwork = false
+        return restoreOfflineFallbackIfActive()
+    }
+
+    private fun registerNetworkCallback() {
+        try {
+            connectivityManager?.registerDefaultNetworkCallback(networkCallback)
+        } catch (e: Exception) {
+            Log.w("AudioPlayer", "Failed to register network callback", e)
         }
     }
 
@@ -1316,6 +1551,19 @@ class AudioPlayerController(
         }
         applySpeed(_playbackState.value.playbackSpeed)
 
+        pendingResumePositionMs.takeIf { it > 1000L }?.let { resumeAt ->
+            pendingResumePositionMs = 0L
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    mp.seekTo(resumeAt, MediaPlayer.SEEK_CLOSEST)
+                } else {
+                    mp.seekTo(resumeAt.toInt())
+                }
+                _playbackState.update { it.copy(currentPositionMs = resumeAt) }
+            } catch (_: Exception) {}
+        }
+        pendingResumePositionMs = 0L
+
         pendingWakeAlarmSeekMs?.let { target ->
             pendingWakeAlarmSeekMs = null
             try {
@@ -1441,11 +1689,22 @@ class AudioPlayerController(
         return track
     }
 
-    private fun playCurrentTrack(isCrossfading: Boolean = false) {
+    private fun playCurrentTrack(isCrossfading: Boolean = false, isRetry: Boolean = false) {
         hasCheckedQueueForCurrentTrack = false
         val currentQueue = _queue.value
         val index = _currentIndex.value
         if (index !in currentQueue.indices) return
+
+        if (!isRetry) {
+            currentErrorAttempts = 0
+            pendingResumePositionMs = 0L
+        }
+        val streamOverride = if (isRetry) overrideStreamUrl else null
+        overrideStreamUrl = null
+        retryJob?.cancel()
+        stallReported = false
+        lastObservedPositionMs = -1L
+        lastPositionChangeMs = 0L
 
         val track = currentQueue[index]
         _playbackState.update {
@@ -1453,7 +1712,7 @@ class AudioPlayerController(
                 currentTrack = track,
                 isBuffering = true,
                 isPlaying = false,
-                currentPositionMs = 0L,
+                currentPositionMs = if (isRetry) it.currentPositionMs else 0L,
                 durationMs = if (track.durationSeconds > 0) track.durationSeconds * 1000L else 0L,
                 errorMessage = null
             )
@@ -1511,7 +1770,10 @@ class AudioPlayerController(
                     mediaPlayer?.setDataSource(context, Uri.parse(resolvedLocalPath))
                     mediaPlayer?.prepareAsync()
                 } else if (updatedTrack.streamUrl.isNotBlank()) {
-                    mediaPlayer?.setDataSource(context, Uri.parse((urlResolver?.invoke(updatedTrack.streamUrl) ?: updatedTrack.streamUrl)))
+                    val streamUrl = streamOverride
+                        ?: urlResolver?.invoke(updatedTrack.streamUrl)
+                        ?: updatedTrack.streamUrl
+                    mediaPlayer?.setDataSource(context, Uri.parse(streamUrl))
                     mediaPlayer?.prepareAsync()
                 } else {
                     markTrackUnplayable(track.id)
@@ -1524,11 +1786,11 @@ class AudioPlayerController(
                     tag = "AudioPlayer",
                     message = "Failed to prepare track '${track.title}': ${e.message}",
                     throwable = e,
-                    contextInfo = "StreamURL: ${track.streamUrl}"
+                    contextInfo = "Stream host: ${UrlRedaction.redact(track.streamUrl)}"
                 )
-                markTrackUnplayable(track.id)
-                skipToNextPlayableOrStop()
                 releaseWifiLock()
+                // A failed prepare is usually a network blip: retry before skipping.
+                retryCurrentTrack(track)
             }
         }
     }
@@ -2262,6 +2524,43 @@ class AudioPlayerController(
                                 )
                             }
 
+                            // Stall detection: the stream claims to play but the
+                            // position stops moving (mid-song buffer starvation).
+                            if (isStabilizingSeek) {
+                                lastObservedPositionMs = pos
+                                lastPositionChangeMs = now
+                            } else if (pos != lastObservedPositionMs) {
+                                lastObservedPositionMs = pos
+                                lastPositionChangeMs = now
+                                if (stallReported) {
+                                    stallReported = false
+                                    _playbackState.update {
+                                        if (it.errorMessage?.startsWith("Buffering") == true) {
+                                            it.copy(isBuffering = false, errorMessage = null)
+                                        } else {
+                                            it.copy(isBuffering = false)
+                                        }
+                                    }
+                                }
+                            } else if (lastPositionChangeMs > 0L) {
+                                when (PlaybackFailurePolicy.stallState(now - lastPositionChangeMs)) {
+                                    PlaybackFailurePolicy.StallState.BUFFERING -> {
+                                        if (!stallReported) {
+                                            stallReported = true
+                                            _playbackState.update {
+                                                it.copy(isBuffering = true, errorMessage = "Buffering…")
+                                            }
+                                        }
+                                    }
+                                    PlaybackFailurePolicy.StallState.FAILED -> {
+                                        lastPositionChangeMs = now
+                                        stallReported = false
+                                        _playbackState.value.currentTrack?.let { retryCurrentTrack(it) }
+                                    }
+                                    PlaybackFailurePolicy.StallState.HEALTHY -> Unit
+                                }
+                            }
+
                             // Pre-check queued tracks around mid-song (50% position)
                             if (dur > 0L && pos >= (dur / 2L) && !hasCheckedQueueForCurrentTrack) {
                                 hasCheckedQueueForCurrentTrack = true
@@ -2393,6 +2692,10 @@ class AudioPlayerController(
         tickerJob?.cancel()
         sleepTimerJob?.cancel()
         crossfadeJob?.cancel()
+        retryJob?.cancel()
+        try {
+            connectivityManager?.unregisterNetworkCallback(networkCallback)
+        } catch (_: Exception) {}
         unregisterNoisyReceiver()
         releaseWifiLock()
         abandonAudioFocus()

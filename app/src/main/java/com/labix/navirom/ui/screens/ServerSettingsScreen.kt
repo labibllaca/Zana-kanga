@@ -42,6 +42,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.labix.R
+import com.labix.navirom.data.api.HttpClientProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.labix.navirom.data.local.LocalMusicFolder
 import com.labix.navirom.data.stats.ListeningStatsSummary
 import com.labix.navirom.ui.AppLanguage
@@ -137,9 +141,13 @@ fun ServerSettingsScreen(
     var port by remember(serverState.port) { mutableStateOf(serverState.port) }
     var username by remember(serverState.username) { mutableStateOf(serverState.username) }
     var password by remember(serverState.password) { mutableStateOf(serverState.password) }
-    var useTokenAuth by remember(serverState.useTokenAuth) { mutableStateOf(serverState.useTokenAuth) }
+    // Token auth is the only supported mode (the plaintext password never goes in a URL).
+    val useTokenAuth = true
     var alternativeHost by remember(serverState.alternativeHost) { mutableStateOf(serverState.alternativeHost) }
     var isPasswordVisible by remember { mutableStateOf(false) }
+    var isFetchingCertificate by remember { mutableStateOf(false) }
+    var pendingCertificateFingerprint by remember { mutableStateOf<String?>(null) }
+    val certificateScope = rememberCoroutineScope()
     var protocolExpanded by remember { mutableStateOf(false) }
     var folderExpanded by remember { mutableStateOf(false) }
     var showDebugLogsDialog by remember { mutableStateOf(false) }
@@ -1386,36 +1394,64 @@ fun ServerSettingsScreen(
                         .testTag("server_password_input")
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                // Self-signed servers need an explicit, once-only approval of
+                // the exact certificate. There is no accept-all fallback.
+                if (protocol.equals("https", ignoreCase = true)) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(
+                        onClick = {
+                            if (isFetchingCertificate) return@TextButton
+                            isFetchingCertificate = true
+                            certificateScope.launch(Dispatchers.IO) {
+                                val portNumber = port.toIntOrNull() ?: 443
+                                val fingerprint = HttpClientProvider
+                                    .fetchServerCertificateFingerprint(host.trim(), portNumber)
+                                withContext(Dispatchers.Main) {
+                                    isFetchingCertificate = false
+                                    if (fingerprint != null) pendingCertificateFingerprint = fingerprint
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("trust_server_certificate_btn")
+                    ) {
+                        if (isFetchingCertificate) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text(str("trust_certificate"))
+                    }
+                }
+            }
+        }
 
-                // Token Auth Switch
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
+        pendingCertificateFingerprint?.let { fingerprint ->
+            AlertDialog(
+                onDismissRequest = { pendingCertificateFingerprint = null },
+                title = { Text(str("trust_certificate")) },
+                text = {
+                    Column {
+                        Text(str("trust_certificate_desc"))
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = str("use_token_auth"),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = str("use_token_auth_desc"),
-                            style = MaterialTheme.typography.bodySmall,
+                            text = HttpClientProvider.formatFingerprint(fingerprint),
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Switch(
-                        checked = useTokenAuth,
-                        onCheckedChange = {
-                            useTokenAuth = it
-                            onUpdateConfig(protocol, host, port, username, password, useTokenAuth, alternativeHost)
-                        }
-                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        HttpClientProvider.approveCertificate(fingerprint)
+                        pendingCertificateFingerprint = null
+                        onConnect()
+                    }) { Text(str("trust_certificate_confirm")) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingCertificateFingerprint = null }) {
+                        Text(str("btn_cancel"))
+                    }
                 }
-            }
+            )
         }
 
         Spacer(modifier = Modifier.height(20.dp))

@@ -33,6 +33,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.labix.R
+import com.labix.navirom.data.api.ServerConnectionState
 import com.labix.navirom.data.model.DownloadStatus
 import com.labix.navirom.data.model.DualSpeakerMode
 import com.labix.navirom.player.wlan.*
@@ -160,6 +161,7 @@ fun NaviromApp(
     val downloadStatuses by viewModel.downloadStatuses.collectAsStateWithLifecycle()
     val downloadProgresses by viewModel.downloadProgresses.collectAsStateWithLifecycle()
 
+    val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
     val isFullPlayerVisible by viewModel.isFullPlayerVisible.collectAsStateWithLifecycle()
     val isQueueSheetVisible by viewModel.isQueueSheetVisible.collectAsStateWithLifecycle()
     val sleepTimerOptions by viewModel.sleepTimerOptions.collectAsStateWithLifecycle()
@@ -195,6 +197,14 @@ fun NaviromApp(
     val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsStateWithLifecycle()
     val updateGithubRepo by viewModel.updateGithubRepo.collectAsStateWithLifecycle()
     val lastUpdateCheckedTime by viewModel.lastUpdateCheckedTime.collectAsStateWithLifecycle()
+
+    // Playback failures/retries were previously invisible: surface them.
+    LaunchedEffect(playbackState.errorMessage) {
+        val message = playbackState.errorMessage
+        if (!message.isNullOrBlank() && !message.startsWith("Buffering")) {
+            snackbarHostState.showSnackbar(message = message, duration = SnackbarDuration.Short)
+        }
+    }
 
     fun str(key: String): String = NaviromStrings.get(key, appLanguage)
 
@@ -298,10 +308,14 @@ fun NaviromApp(
                             onOpenSettings = { viewModel.setTab(NaviromTab.SETTINGS) },
                             onCloseApp = { showExitDialog = true },
                             onOpenSidebar = { scope.launch { drawerState.open() } },
+                            connectionState = connectionState,
+                            appLanguage = appLanguage,
+                            onRetryConnection = { viewModel.checkConnectionState() },
                         )
                     }
                 },
-                containerColor = MaterialTheme.colorScheme.background
+                containerColor = MaterialTheme.colorScheme.background,
+                snackbarHost = { SnackbarHost(snackbarHostState) }
             ) { paddingValues ->
                 val topPadding = if (pagerState.currentPage == 0) 0.dp else paddingValues.calculateTopPadding()
                 BoxWithConstraints(
@@ -584,6 +598,9 @@ fun AppTopBar(
     onOpenSettings: () -> Unit,
     onCloseApp: () -> Unit,
     onOpenSidebar: (() -> Unit)? = null,
+    connectionState: ServerConnectionState? = null,
+    appLanguage: AppLanguage = AppLanguage.ALBANIAN,
+    onRetryConnection: () -> Unit = {},
 ) {
     Surface(
         color = MaterialTheme.colorScheme.background,
@@ -629,6 +646,14 @@ fun AppTopBar(
                     modifier = Modifier.align(Alignment.CenterEnd),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (connectionState != null) {
+                        ConnectionStatusChip(
+                            state = connectionState,
+                            appLanguage = appLanguage,
+                            onRetry = onRetryConnection
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
                     IconButton(
                         onClick = onCloseApp,
                         modifier = Modifier
@@ -648,6 +673,55 @@ fun AppTopBar(
             HorizontalDivider(
                 thickness = 1.dp,
                 color = MaterialTheme.colorScheme.outlineVariant
+            )
+        }
+    }
+}
+
+@Composable
+fun ConnectionStatusChip(
+    state: ServerConnectionState,
+    appLanguage: AppLanguage,
+    onRetry: () -> Unit,
+) {
+    val label = when {
+        state.isOfflineOnly -> NaviromStrings.get("connection_offline", appLanguage)
+        state.isConnected -> {
+            val base = state.serverLabel.ifBlank { NaviromStrings.get("server_connected", appLanguage) }
+            state.latencyMs?.let { "$base · $it ms" } ?: base
+        }
+        state.consecutiveFailures == 0 -> NaviromStrings.get("connection_checking", appLanguage)
+        else -> NaviromStrings.get("connection_reconnecting", appLanguage)
+    }
+    val dotColor = when {
+        state.isConnected -> AccentEmerald
+        state.isChecking -> Color(0xFFFFB300)
+        else -> MaterialTheme.colorScheme.error
+    }
+    Surface(
+        onClick = onRetry,
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.testTag("connection_status_chip")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 132.dp)
             )
         }
     }

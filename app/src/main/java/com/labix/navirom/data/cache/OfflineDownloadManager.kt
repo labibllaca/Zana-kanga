@@ -21,6 +21,7 @@ import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
 
 import com.labix.navirom.data.api.HttpClientProvider
+import com.labix.navirom.data.api.UrlRedaction
 
 import com.labix.navirom.diagnostics.AppDiagnostics
 import com.labix.navirom.diagnostics.DiagnosticCodes
@@ -154,7 +155,7 @@ class OfflineDownloadManager(
                         tag = "OfflineDownload",
                         message = "Failed to download track '${track.title}': ${e.message}",
                         throwable = e,
-                        contextInfo = "TrackID: ${track.id}, URL: ${track.streamUrl}"
+                        contextInfo = "TrackID: ${track.id}, Stream host: ${UrlRedaction.redact(track.streamUrl)}"
                     )
                     tempFile.delete()
                     _downloadStatusMap.update { it + (track.id to DownloadStatus.FAILED) }
