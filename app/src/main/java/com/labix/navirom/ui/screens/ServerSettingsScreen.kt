@@ -1569,11 +1569,6 @@ fun ServerSettingsScreen(
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            Text(
-                                text = "${str("updates_current_version")}: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
                 }
@@ -1829,7 +1824,7 @@ fun ServerSettingsScreen(
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "v${com.labix.BuildConfig.VERSION_NAME} • ${str("updates_up_to_date_badge")}",
+                                            text = str("updates_up_to_date_badge"),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -2034,7 +2029,7 @@ fun ServerSettingsScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Zana v${com.labix.BuildConfig.VERSION_NAME} (Build ${com.labix.BuildConfig.VERSION_CODE}) • Android Auto Ready",
+                    text = "Zana v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • Android Auto Ready",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
