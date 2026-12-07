@@ -76,6 +76,7 @@ import java.util.Locale
 @Composable
 fun ServerSettingsScreen(
     serverState: ServerConnectionUiState,
+    connectionState: com.labix.navirom.data.api.ServerConnectionState? = null,
     allServers: List<com.labix.navirom.data.local.ServerConfigEntity>,
     onSelectServer: (com.labix.navirom.data.local.ServerConfigEntity) -> Unit,
     onDeleteServer: ((com.labix.navirom.data.local.ServerConfigEntity) -> Unit)? = null,
@@ -2042,6 +2043,16 @@ fun ServerSettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (connectionState?.serverLabel?.isNotBlank() == true) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val latency = connectionState.latencyMs
+                    Text(
+                        text = "${str("about_server")}: ${connectionState.serverLabel}" +
+                            if (latency != null) " · $latency ms" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 

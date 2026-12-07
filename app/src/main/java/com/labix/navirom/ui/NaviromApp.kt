@@ -646,7 +646,9 @@ fun AppTopBar(
                     modifier = Modifier.align(Alignment.CenterEnd),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (connectionState != null) {
+                    // Only warn when something is wrong: no server name/version
+                    // labels in the top bar (those live in Settings).
+                    if (connectionState != null && !connectionState.isConnected) {
                         ConnectionStatusChip(
                             state = connectionState,
                             appLanguage = appLanguage,
@@ -686,10 +688,6 @@ fun ConnectionStatusChip(
 ) {
     val label = when {
         state.isOfflineOnly -> NaviromStrings.get("connection_offline", appLanguage)
-        state.isConnected -> {
-            val base = state.serverLabel.ifBlank { NaviromStrings.get("server_connected", appLanguage) }
-            state.latencyMs?.let { "$base · $it ms" } ?: base
-        }
         state.consecutiveFailures == 0 -> NaviromStrings.get("connection_checking", appLanguage)
         else -> NaviromStrings.get("connection_reconnecting", appLanguage)
     }
@@ -734,6 +732,7 @@ fun TabContent(
     onOpenSidebar: () -> Unit = {},
     widthClass: WindowWidthClass = WindowWidthClass.COMPACT,
 ) {
+    val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
     val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
     val appThemeMode by viewModel.appThemeMode.collectAsStateWithLifecycle()
     val isCrossfadeEnabled by viewModel.isCrossfadeEnabled.collectAsStateWithLifecycle()
@@ -958,6 +957,7 @@ fun TabContent(
             NaviromTab.SETTINGS -> {
                     ServerSettingsScreen(
                         serverState = serverState,
+                        connectionState = connectionState,
                         allServers = allServers,
                         onSelectServer = { viewModel.setServerConfig(it) },
                         onDeleteServer = { viewModel.deleteServerConfig(it) },
