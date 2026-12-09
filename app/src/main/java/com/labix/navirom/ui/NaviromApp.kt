@@ -308,9 +308,6 @@ fun NaviromApp(
                             onOpenSettings = { viewModel.setTab(NaviromTab.SETTINGS) },
                             onCloseApp = { showExitDialog = true },
                             onOpenSidebar = { scope.launch { drawerState.open() } },
-                            connectionState = connectionState,
-                            appLanguage = appLanguage,
-                            onRetryConnection = { viewModel.checkConnectionState() },
                         )
                     }
                 },
@@ -598,9 +595,6 @@ fun AppTopBar(
     onOpenSettings: () -> Unit,
     onCloseApp: () -> Unit,
     onOpenSidebar: (() -> Unit)? = null,
-    connectionState: ServerConnectionState? = null,
-    appLanguage: AppLanguage = AppLanguage.ALBANIAN,
-    onRetryConnection: () -> Unit = {},
 ) {
     Surface(
         color = MaterialTheme.colorScheme.background,
@@ -646,16 +640,6 @@ fun AppTopBar(
                     modifier = Modifier.align(Alignment.CenterEnd),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Only warn when something is wrong: no server name/version
-                    // labels in the top bar (those live in Settings).
-                    if (connectionState != null && !connectionState.isConnected) {
-                        ConnectionStatusChip(
-                            state = connectionState,
-                            appLanguage = appLanguage,
-                            onRetry = onRetryConnection
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                    }
                     IconButton(
                         onClick = onCloseApp,
                         modifier = Modifier
@@ -675,51 +659,6 @@ fun AppTopBar(
             HorizontalDivider(
                 thickness = 1.dp,
                 color = MaterialTheme.colorScheme.outlineVariant
-            )
-        }
-    }
-}
-
-@Composable
-fun ConnectionStatusChip(
-    state: ServerConnectionState,
-    appLanguage: AppLanguage,
-    onRetry: () -> Unit,
-) {
-    val label = when {
-        state.isOfflineOnly -> NaviromStrings.get("connection_offline", appLanguage)
-        state.consecutiveFailures == 0 -> NaviromStrings.get("connection_checking", appLanguage)
-        else -> NaviromStrings.get("connection_reconnecting", appLanguage)
-    }
-    val dotColor = when {
-        state.isConnected -> AccentEmerald
-        state.isChecking -> Color(0xFFFFB300)
-        else -> MaterialTheme.colorScheme.error
-    }
-    Surface(
-        onClick = onRetry,
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.testTag("connection_status_chip")
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(dotColor)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 132.dp)
             )
         }
     }
@@ -958,6 +897,7 @@ fun TabContent(
                     ServerSettingsScreen(
                         serverState = serverState,
                         connectionState = connectionState,
+                        onRetryConnection = { viewModel.checkConnectionState() },
                         allServers = allServers,
                         onSelectServer = { viewModel.setServerConfig(it) },
                         onDeleteServer = { viewModel.deleteServerConfig(it) },

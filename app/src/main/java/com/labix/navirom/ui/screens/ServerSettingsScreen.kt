@@ -77,6 +77,7 @@ import java.util.Locale
 fun ServerSettingsScreen(
     serverState: ServerConnectionUiState,
     connectionState: com.labix.navirom.data.api.ServerConnectionState? = null,
+    onRetryConnection: () -> Unit = {},
     allServers: List<com.labix.navirom.data.local.ServerConfigEntity>,
     onSelectServer: (com.labix.navirom.data.local.ServerConfigEntity) -> Unit,
     onDeleteServer: ((com.labix.navirom.data.local.ServerConfigEntity) -> Unit)? = null,
@@ -178,19 +179,6 @@ fun ServerSettingsScreen(
         )
 
         Spacer(modifier = Modifier.height(16.dp))
-
-        // Connection Status Banner
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-            )
-        ) {
-            Text(text = if (serverState.isConnected) "Connected" else "Disconnected", modifier = Modifier.padding(16.dp))
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
 
         // Multi-Server List (Keep only the last 3 different servers)
         val lastThreeServers = remember(allServers) {
@@ -1524,6 +1512,70 @@ fun ServerSettingsScreen(
                         Icon(Icons.Outlined.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("View Logs", color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 13.sp)
+                    }
+                }
+
+                // Live reachability of the music server, kept next to the logs
+                // instead of in the top bar. Tap to ping again right away.
+                if (connectionState != null) {
+                    val statusLabel = when {
+                        connectionState.isOfflineOnly -> str("connection_offline")
+                        connectionState.isConnected -> str("server_connected")
+                        connectionState.consecutiveFailures == 0 -> str("connection_checking")
+                        else -> str("connection_reconnecting")
+                    }
+                    val statusDotColor = when {
+                        connectionState.isConnected -> AccentEmerald
+                        connectionState.consecutiveFailures == 0 -> Color(0xFFFFB300)
+                        else -> MaterialTheme.colorScheme.error
+                    }
+                    val statusDetail = listOfNotNull(
+                        connectionState.activeHost.ifBlank { null },
+                        connectionState.latencyMs?.let { "$it ms" }
+                    ).joinToString(" · ")
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                haptics.click()
+                                onRetryConnection()
+                            }
+                            .padding(vertical = 6.dp, horizontal = 2.dp)
+                            .testTag("connection_status_row"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(statusDotColor)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = statusLabel,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (statusDetail.isNotBlank()) {
+                                Text(
+                                    text = statusDetail,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = str("connection_retry"),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
