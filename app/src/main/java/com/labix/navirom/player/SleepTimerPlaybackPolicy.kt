@@ -9,6 +9,8 @@ object SleepTimerPlaybackPolicy {
 
     fun shouldPersistSession(sleepFolderSession: Boolean): Boolean = !sleepFolderSession
 
+    fun openSettingsOnFailure(options: SleepTimerOptions): Boolean = !options.lockScreen
+
     fun shouldHandOverToWakeAlarm(sleepFolderSession: Boolean, hasSnapshot: Boolean): Boolean =
         sleepFolderSession && hasSnapshot
 

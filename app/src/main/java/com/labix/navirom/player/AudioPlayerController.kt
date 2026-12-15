@@ -2339,6 +2339,28 @@ class AudioPlayerController(
         return locked
     }
 
+    /** Single expiry routine for both the manual and the automatic night sleep timer. */
+    private suspend fun runSleepTimerExpiry() {
+        SleepTimerCompletion.run(
+            options = currentSleepTimerOptions,
+            pausePlayback = ::pause,
+            clearTimer = {
+                _playbackState.update {
+                    it.copy(sleepTimerMinutesLeft = null, sleepTimerSecondsLeft = null)
+                }
+            },
+            executeActions = { options ->
+                deviceConnectionManager.executeSleepTimerActions(
+                    options,
+                    openSettingsOnFailure = SleepTimerPlaybackPolicy.openSettingsOnFailure(options)
+                )
+            },
+            startRandomFolderPlayback = ::startRandomFolderPlayback,
+            lockScreen = { lockScreenFromSleepTimer() },
+            onExpirySnapshot = ::saveWakeAlarmSnapshot
+        )
+    }
+
     fun updateSleepTimerOptions(options: SleepTimerOptions) {
         currentSleepTimerOptions = options
         _playbackState.update { it.copy(sleepTimerOptions = options) }
@@ -2373,24 +2395,7 @@ class AudioPlayerController(
                     )
                 }
             }
-            SleepTimerCompletion.run(
-                options = currentSleepTimerOptions,
-                pausePlayback = ::pause,
-                clearTimer = {
-                    _playbackState.update {
-                        it.copy(sleepTimerMinutesLeft = null, sleepTimerSecondsLeft = null)
-                    }
-                },
-                executeActions = { options ->
-                    deviceConnectionManager.executeSleepTimerActions(
-                        options,
-                        openSettingsOnFailure = !options.lockScreen
-                    )
-                },
-                startRandomFolderPlayback = ::startRandomFolderPlayback,
-                lockScreen = { lockScreenFromSleepTimer() },
-                onExpirySnapshot = ::saveWakeAlarmSnapshot
-            )
+            runSleepTimerExpiry()
         }
     }
 
@@ -2425,24 +2430,7 @@ class AudioPlayerController(
                     },
                     onFinished = {}
                 )
-                SleepTimerCompletion.run(
-                    options = currentSleepTimerOptions,
-                    pausePlayback = ::pause,
-                    clearTimer = {
-                        _playbackState.update {
-                            it.copy(sleepTimerMinutesLeft = null, sleepTimerSecondsLeft = null)
-                        }
-                    },
-                    executeActions = { options ->
-                        deviceConnectionManager.executeSleepTimerActions(
-                            options,
-                            openSettingsOnFailure = !options.lockScreen
-                        )
-                    },
-                    startRandomFolderPlayback = ::startRandomFolderPlayback,
-                    lockScreen = { lockScreenFromSleepTimer() },
-                    onExpirySnapshot = ::saveWakeAlarmSnapshot
-                )
+                runSleepTimerExpiry()
             } finally {
                 if (sleepTimerJob === coroutineContext[Job]) {
                     isNightSleepTimer = false

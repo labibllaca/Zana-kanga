@@ -12,14 +12,14 @@ internal object SleepTimerCompletion {
         lockScreen: suspend () -> Boolean = { false },
         onExpirySnapshot: () -> Unit = {}
     ) {
-        onExpirySnapshot()
+        runCatching { onExpirySnapshot() }
         val startedRandom = if (options.playRandomFromFolder) {
             runCatching { startRandomFolderPlayback(options) }.getOrDefault(false)
         } else {
             false
         }
         if (!startedRandom) {
-            pausePlayback()
+            runCatching { pausePlayback() }
         }
         clearTimer()
         runCatching { executeActions(options) }

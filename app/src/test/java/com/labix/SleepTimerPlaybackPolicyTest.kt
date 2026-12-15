@@ -25,6 +25,12 @@ class SleepTimerPlaybackPolicyTest {
         assertFalse(SleepTimerPlaybackPolicy.shouldHandOverToWakeAlarm(false, true))
     }
 
+    @Test fun settingsFallbackIsSuppressedWhenLocking() {
+        assertFalse(SleepTimerPlaybackPolicy.openSettingsOnFailure(SleepTimerOptions(lockScreen = true)))
+        assertTrue(SleepTimerPlaybackPolicy.openSettingsOnFailure(SleepTimerOptions()))
+        assertTrue(SleepTimerPlaybackPolicy.openSettingsOnFailure(SleepTimerOptions(disableWifi = true)))
+    }
+
     @Test fun localPlaybackDoesNotNeedTheNetwork() {
         assertTrue(SleepTimerPlaybackPolicy.isLocalPlayback(NaviromTrack(id = "local_1", title = "Local")))
         assertTrue(SleepTimerPlaybackPolicy.isLocalPlayback(NaviromTrack(id = "x", title = "X", streamUrl = "content://media/1")))

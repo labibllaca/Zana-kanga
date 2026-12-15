@@ -111,4 +111,35 @@ class SleepTimerCompletionTest {
 
         assertEquals(listOf("snapshot", "pause", "clear", "lock"), events)
     }
+
+    @Test
+    fun snapshotFailureDoesNotAbortTheRestOfTheRoutine() = runTest {
+        val events = mutableListOf<String>()
+
+        SleepTimerCompletion.run(
+            options = SleepTimerOptions(lockScreen = true),
+            pausePlayback = { events += "pause" },
+            clearTimer = { events += "clear" },
+            executeActions = { events += "actions" },
+            lockScreen = { events += "lock"; true },
+            onExpirySnapshot = { error("snapshot failed") }
+        )
+
+        assertEquals(listOf("pause", "clear", "actions", "lock"), events)
+    }
+
+    @Test
+    fun pauseFailureStillRunsActionsAndLock() = runTest {
+        val events = mutableListOf<String>()
+
+        SleepTimerCompletion.run(
+            options = SleepTimerOptions(lockScreen = true),
+            pausePlayback = { error("pause failed") },
+            clearTimer = { events += "clear" },
+            executeActions = { events += "actions" },
+            lockScreen = { events += "lock"; true }
+        )
+
+        assertEquals(listOf("clear", "actions", "lock"), events)
+    }
 }
