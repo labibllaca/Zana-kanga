@@ -77,10 +77,7 @@ fun NfcStickersScreen(
                         pendingNdefWarning = hasNdef
                         val duplicate = stickers.firstOrNull { it.uid == uid }
                         if (duplicate != null) pendingDuplicate = duplicate
-                        else selectedFolder?.let { folder ->
-                            onSave(uid, folder, stickerName.ifBlank { folder.name })
-                            waitingForTag = false
-                        }
+                        waitingForTag = false
                     }
                 }
             }
@@ -228,35 +225,49 @@ fun NfcStickersScreen(
 
     if (pendingTagUid != null) {
         LaunchedEffect(pendingTagUid) {
-            if (pendingTagUid != null && pendingDuplicate == null) {
+            if (pendingTagUid != null && NfcStickerRegistrationPolicy.saveImmediately(
+                    hasNdef = pendingNdefWarning,
+                    isDuplicate = pendingDuplicate != null
+                )
+            ) {
                 val uid = pendingTagUid!!
-                if (!pendingNdefWarning) {
-                    selectedFolder?.let { onSave(uid, it, stickerName.ifBlank { it.name }) }
-                    waitingForTag = false
-                    pendingTagUid = null
-                }
+                selectedFolder?.let { onSave(uid, it, stickerName.ifBlank { it.name }) }
+                waitingForTag = false
+                pendingTagUid = null
             }
         }
     }
 
-    if (pendingNdefWarning && pendingDuplicate == null && pendingTagUid != null) {
+    if (pendingNdefWarning && pendingTagUid != null) {
         AlertDialog(
-            onDismissRequest = { pendingNdefWarning = false; pendingTagUid = null; waitingForTag = false },
+            onDismissRequest = {
+                pendingNdefWarning = false
+                pendingTagUid = null
+                pendingDuplicate = null
+                waitingForTag = false
+            },
             title = { Text(str("nfc_sticker_ndef_warning")) },
             text = { Text(str("nfc_sticker_ndef_warning")) },
             confirmButton = {
                 TextButton(onClick = {
                     val uid = pendingTagUid
-                    selectedFolder?.let { folder ->
-                        if (uid != null) onSave(uid, folder, stickerName.ifBlank { folder.name })
+                    if (pendingDuplicate == null) {
+                        selectedFolder?.let { folder ->
+                            if (uid != null) onSave(uid, folder, stickerName.ifBlank { folder.name })
+                        }
+                        pendingTagUid = null
+                        waitingForTag = false
                     }
                     pendingNdefWarning = false
-                    pendingTagUid = null
-                    waitingForTag = false
                 }) { Text(str("nfc_sticker_save")) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingNdefWarning = false; pendingTagUid = null; waitingForTag = false }) {
+                TextButton(onClick = {
+                    pendingNdefWarning = false
+                    pendingTagUid = null
+                    pendingDuplicate = null
+                    waitingForTag = false
+                }) {
                     Text(str("exit_dialog_cancel"))
                 }
             }
@@ -265,7 +276,12 @@ fun NfcStickersScreen(
 
     if (pendingDuplicate != null) {
         AlertDialog(
-            onDismissRequest = { pendingDuplicate = null; pendingTagUid = null; waitingForTag = false },
+            onDismissRequest = {
+                pendingDuplicate = null
+                pendingNdefWarning = false
+                pendingTagUid = null
+                waitingForTag = false
+            },
             title = { Text(str("nfc_sticker_exists")) },
             text = { Text(pendingDuplicate!!.label) },
             confirmButton = {
@@ -280,7 +296,12 @@ fun NfcStickersScreen(
                 }) { Text(str("nfc_sticker_replace")) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDuplicate = null; pendingTagUid = null; waitingForTag = false }) {
+                TextButton(onClick = {
+                    pendingDuplicate = null
+                    pendingNdefWarning = false
+                    pendingTagUid = null
+                    waitingForTag = false
+                }) {
                     Text(str("exit_dialog_cancel"))
                 }
             }
