@@ -352,6 +352,8 @@ fun NaviromApp(
                                         appLanguage = appLanguage,
                                         isVinylEffectEnabled = isVinylEffectEnabled,
                                          sleepTimerOptions = sleepTimerOptions,
+                                         availableLocalFolders = allDiscoveredLocalFolders,
+                                         onRequestLocalFoldersScan = { viewModel.scanLocalAudio() },
                                          isNightSleepTimerEnabled = isNightSleepTimerEnabled,
                                         wakeAlarmEnabled = wakeAlarmEnabled,
                                         wakeAlarmHour = wakeAlarmHour,

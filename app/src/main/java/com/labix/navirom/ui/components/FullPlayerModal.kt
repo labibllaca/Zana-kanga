@@ -52,6 +52,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.geometry.Offset
 import android.os.SystemClock
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
@@ -66,6 +67,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.labix.navirom.data.local.LocalArtistCatalog
+import com.labix.navirom.data.local.LocalMusicFolder
 import com.labix.navirom.data.model.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
@@ -82,6 +84,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.labix.navirom.player.DeviceAdminManager
 import com.labix.navirom.player.SecureSettingsManager
 import com.labix.navirom.ui.components.SecureSettingsAssistantDialog
 import androidx.compose.ui.input.pointer.pointerInput
@@ -167,6 +170,8 @@ fun FullPlayerModal(
     appLanguage: AppLanguage = AppLanguage.ENGLISH,
     isVinylEffectEnabled: Boolean = false,
     sleepTimerOptions: SleepTimerOptions = SleepTimerOptions(),
+    availableLocalFolders: List<LocalMusicFolder> = emptyList(),
+    onRequestLocalFoldersScan: () -> Unit = {},
     isNightSleepTimerEnabled: Boolean = false,
     onNightSleepTimerEnabledChange: (Boolean) -> Unit = {},
     wakeAlarmEnabled: Boolean = false,
@@ -300,8 +305,25 @@ fun FullPlayerModal(
     var disableGps by remember(activeOptions.disableGps, sleepTimerOptions.disableGps) {
         mutableStateOf(activeOptions.disableGps || sleepTimerOptions.disableGps)
     }
+    var lockScreen by remember(activeOptions.lockScreen, sleepTimerOptions.lockScreen) {
+        mutableStateOf(activeOptions.lockScreen || sleepTimerOptions.lockScreen)
+    }
+    var playRandomFromFolder by remember(
+        activeOptions.playRandomFromFolder,
+        sleepTimerOptions.playRandomFromFolder
+    ) {
+        mutableStateOf(activeOptions.playRandomFromFolder || sleepTimerOptions.playRandomFromFolder)
+    }
+    var randomFolderPath by remember(activeOptions.randomFolderPath, sleepTimerOptions.randomFolderPath) {
+        mutableStateOf(activeOptions.randomFolderPath ?: sleepTimerOptions.randomFolderPath)
+    }
+    var showFolderPicker by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
+    val deviceAdminManager = remember(context) { DeviceAdminManager(context) }
+    var isDeviceAdminActive by remember(showSleepTimerDialog) {
+        mutableStateOf(deviceAdminManager.isActive())
+    }
     val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -331,6 +353,9 @@ fun FullPlayerModal(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             isLifecycleResumed = event.targetState.isAtLeast(Lifecycle.State.RESUMED)
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isDeviceAdminActive = deviceAdminManager.isActive()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
@@ -510,7 +535,10 @@ fun FullPlayerModal(
                 disableBluetooth = disableBt,
                 disableWifi = disableWifi,
                 disableMobileData = disableData,
-                disableGps = disableGps
+                disableGps = disableGps,
+                lockScreen = lockScreen,
+                playRandomFromFolder = playRandomFromFolder,
+                randomFolderPath = randomFolderPath
             )
 
             CoverQuickActionsSheet(
@@ -562,8 +590,27 @@ fun FullPlayerModal(
                 disableBluetooth = disableBt,
                 disableWifi = disableWifi,
                 disableMobileData = disableData,
-                disableGps = disableGps
+                disableGps = disableGps,
+                lockScreen = lockScreen,
+                playRandomFromFolder = playRandomFromFolder,
+                randomFolderPath = randomFolderPath
             )
+
+            val toggleLockScreen: (Boolean) -> Unit = { newValue ->
+                haptics.toggle()
+                lockScreen = newValue
+                if (newValue && !deviceAdminManager.isActive()) {
+                    isDeviceAdminActive = false
+                    try {
+                        context.startActivity(deviceAdminManager.activationIntent().apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        })
+                    } catch (_: Throwable) {}
+                } else {
+                    isDeviceAdminActive = deviceAdminManager.isActive()
+                }
+                onUpdateSleepTimerOptions?.invoke(currentOptions.copy(lockScreen = newValue))
+            }
 
             AlertDialog(
                 onDismissRequest = { showSleepTimerDialog = false },
@@ -1031,6 +1078,180 @@ fun FullPlayerModal(
                             }
                         }
 
+                        // Lock Screen Toggle Card
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { toggleLockScreen(!lockScreen) }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (lockScreen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Lock,
+                                            contentDescription = null,
+                                            tint = if (lockScreen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = NaviromStrings.get("sleep_timer_lock_screen", appLanguage),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = NaviromStrings.get("sleep_timer_lock_screen_desc", appLanguage),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = NaviromStrings.get(
+                                            if (isDeviceAdminActive) {
+                                                "sleep_timer_device_admin_active"
+                                            } else {
+                                                "sleep_timer_device_admin_inactive"
+                                            },
+                                            appLanguage
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isDeviceAdminActive) {
+                                            Color(0xFF2E7D32)
+                                        } else {
+                                            MaterialTheme.colorScheme.error
+                                        }
+                                    )
+                                }
+                                Switch(
+                                    checked = lockScreen,
+                                    onCheckedChange = { toggleLockScreen(it) }
+                                )
+                            }
+                        }
+
+                        // Random Folder Toggle Card
+                        val selectedFolder = availableLocalFolders.firstOrNull {
+                            it.id == randomFolderPath || it.path == randomFolderPath
+                        }
+                        val selectedFolderLabel = selectedFolder?.name
+                            ?: randomFolderPath?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+                            ?: NaviromStrings.get("sleep_timer_choose_folder", appLanguage)
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            haptics.toggle()
+                                            val newValue = !playRandomFromFolder
+                                            playRandomFromFolder = newValue
+                                            onUpdateSleepTimerOptions?.invoke(
+                                                currentOptions.copy(playRandomFromFolder = newValue)
+                                            )
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (playRandomFromFolder) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Shuffle,
+                                                contentDescription = null,
+                                                tint = if (playRandomFromFolder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = NaviromStrings.get("sleep_timer_random_folder", appLanguage),
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = NaviromStrings.get("sleep_timer_random_folder_desc", appLanguage),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = playRandomFromFolder,
+                                        onCheckedChange = { newValue ->
+                                            haptics.toggle()
+                                            playRandomFromFolder = newValue
+                                            onUpdateSleepTimerOptions?.invoke(
+                                                currentOptions.copy(playRandomFromFolder = newValue)
+                                            )
+                                        }
+                                    )
+                                }
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            haptics.click()
+                                            showFolderPicker = true
+                                            onRequestLocalFoldersScan()
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Folder,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = selectedFolderLabel,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (selectedFolder != null) {
+                                            Text(
+                                                text = selectedFolder.displayPath,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+
                         // Secure Settings / ADB Status & Assistant Launcher Card
                         val isSecureSettingsGranted = remember(showSleepTimerDialog) {
                             SecureSettingsManager.isWriteSecureSettingsGranted(context)
@@ -1134,6 +1355,79 @@ fun FullPlayerModal(
                     }
                 }
             )
+
+            if (showFolderPicker) {
+                AlertDialog(
+                    onDismissRequest = { showFolderPicker = false },
+                    title = {
+                        Text(NaviromStrings.get("sleep_timer_choose_folder", appLanguage))
+                    },
+                    text = {
+                        if (availableLocalFolders.isEmpty()) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = NaviromStrings.get("sleep_timer_no_folders", appLanguage),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                FilledTonalButton(
+                                    onClick = {
+                                        haptics.click()
+                                        onRequestLocalFoldersScan()
+                                    }
+                                ) {
+                                    Text(NaviromStrings.get("sleep_timer_scan_folders", appLanguage))
+                                }
+                            }
+                        } else {
+                            LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                                itemsIndexed(
+                                    availableLocalFolders,
+                                    key = { _, folder -> folder.id }
+                                ) { _, folder ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                haptics.click()
+                                                randomFolderPath = folder.id
+                                                playRandomFromFolder = true
+                                                onUpdateSleepTimerOptions?.invoke(
+                                                    currentOptions.copy(
+                                                        playRandomFromFolder = true,
+                                                        randomFolderPath = folder.id
+                                                    )
+                                                )
+                                                showFolderPicker = false
+                                            }
+                                            .padding(vertical = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = folder.name,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = folder.displayPath,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showFolderPicker = false }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
+            }
         }
 
         if (showSecureSettingsAssistant) {
