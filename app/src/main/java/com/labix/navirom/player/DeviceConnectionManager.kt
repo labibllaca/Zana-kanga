@@ -171,7 +171,7 @@ class DeviceConnectionManager(private val context: Context) {
      * Turns the Bluetooth radio off and verifies the radio state afterwards.
      * Returns true only when the adapter reports disabled, not merely disconnected.
      */
-    suspend fun disableBluetooth(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun disableBluetooth(openSettingsOnFailure: Boolean = true): Boolean = withContext(Dispatchers.IO) {
         repeat(3) { attempt ->
             if (isBluetoothRadioOff()) return@withContext true
 
@@ -235,14 +235,16 @@ class DeviceConnectionManager(private val context: Context) {
         if (isBluetoothRadioOff()) {
             true
         } else {
-            Handler(Looper.getMainLooper()).post {
-                try {
-                    context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    })
-                    Toast.makeText(context, "Sleep timer: turn Bluetooth off (system blocked the app)", Toast.LENGTH_LONG).show()
-                } catch (e: Throwable) {
-                    Log.w(TAG, "Could not start Bluetooth settings activity", e)
+            if (openSettingsOnFailure) {
+                Handler(Looper.getMainLooper()).post {
+                    try {
+                        context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        })
+                        Toast.makeText(context, "Sleep timer: turn Bluetooth off (system blocked the app)", Toast.LENGTH_LONG).show()
+                    } catch (e: Throwable) {
+                        Log.w(TAG, "Could not start Bluetooth settings activity", e)
+                    }
                 }
             }
             false
@@ -250,7 +252,7 @@ class DeviceConnectionManager(private val context: Context) {
     }
 
     /** Turns the Wi-Fi radio off and verifies the radio state afterwards. */
-    suspend fun disableWifi(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun disableWifi(openSettingsOnFailure: Boolean = true): Boolean = withContext(Dispatchers.IO) {
         repeat(3) { attempt ->
             if (isWifiRadioOff()) return@withContext true
 
@@ -301,18 +303,20 @@ class DeviceConnectionManager(private val context: Context) {
         if (isWifiRadioOff()) {
             true
         } else {
-            Handler(Looper.getMainLooper()).post {
-                try {
-                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
-                    } else {
-                        Intent(Settings.ACTION_WIFI_SETTINGS)
+            if (openSettingsOnFailure) {
+                Handler(Looper.getMainLooper()).post {
+                    try {
+                        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+                        } else {
+                            Intent(Settings.ACTION_WIFI_SETTINGS)
+                        }
+                        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        context.startActivity(intent)
+                        Toast.makeText(context, "Sleep timer: turn Wi-Fi off (system blocked the app)", Toast.LENGTH_LONG).show()
+                    } catch (e: Throwable) {
+                        Log.w(TAG, "Failed opening Wi-Fi settings", e)
                     }
-                    intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    context.startActivity(intent)
-                    Toast.makeText(context, "Sleep timer: turn Wi-Fi off (system blocked the app)", Toast.LENGTH_LONG).show()
-                } catch (e: Throwable) {
-                    Log.w(TAG, "Failed opening Wi-Fi settings", e)
                 }
             }
             false
@@ -320,7 +324,7 @@ class DeviceConnectionManager(private val context: Context) {
     }
 
     /** Turns mobile data off and verifies the radio state afterwards. */
-    suspend fun disableMobileData(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun disableMobileData(openSettingsOnFailure: Boolean = true): Boolean = withContext(Dispatchers.IO) {
         repeat(3) { attempt ->
             if (isMobileDataOff()) return@withContext true
 
@@ -365,14 +369,16 @@ class DeviceConnectionManager(private val context: Context) {
         if (isMobileDataOff()) {
             true
         } else {
-            Handler(Looper.getMainLooper()).post {
-                try {
-                    context.startActivity(Intent(Settings.ACTION_DATA_ROAMING_SETTINGS).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    })
-                    Toast.makeText(context, "Sleep timer: turn mobile data off (system blocked the app)", Toast.LENGTH_LONG).show()
-                } catch (e: Throwable) {
-                    Log.w(TAG, "Failed opening Mobile Data settings", e)
+            if (openSettingsOnFailure) {
+                Handler(Looper.getMainLooper()).post {
+                    try {
+                        context.startActivity(Intent(Settings.ACTION_DATA_ROAMING_SETTINGS).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        })
+                        Toast.makeText(context, "Sleep timer: turn mobile data off (system blocked the app)", Toast.LENGTH_LONG).show()
+                    } catch (e: Throwable) {
+                        Log.w(TAG, "Failed opening Mobile Data settings", e)
+                    }
                 }
             }
             false
@@ -380,7 +386,7 @@ class DeviceConnectionManager(private val context: Context) {
     }
 
     /** Turns location/GPS off and verifies that location is actually disabled. */
-    suspend fun disableGps(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun disableGps(openSettingsOnFailure: Boolean = true): Boolean = withContext(Dispatchers.IO) {
         repeat(3) { attempt ->
             if (isLocationOff()) return@withContext true
 
@@ -416,27 +422,32 @@ class DeviceConnectionManager(private val context: Context) {
         if (isLocationOff()) {
             true
         } else {
-            Handler(Looper.getMainLooper()).post {
-                try {
-                    context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    })
-                    Toast.makeText(context, "Sleep timer: turn Location off (system blocked the app)", Toast.LENGTH_LONG).show()
-                } catch (e: Throwable) {
-                    Log.w(TAG, "Failed opening Location settings", e)
+            if (openSettingsOnFailure) {
+                Handler(Looper.getMainLooper()).post {
+                    try {
+                        context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        })
+                        Toast.makeText(context, "Sleep timer: turn Location off (system blocked the app)", Toast.LENGTH_LONG).show()
+                    } catch (e: Throwable) {
+                        Log.w(TAG, "Failed opening Location settings", e)
+                    }
                 }
             }
             false
         }
     }
 
-    suspend fun executeSleepTimerActions(options: SleepTimerOptions) = withContext(Dispatchers.IO) {
+    suspend fun executeSleepTimerActions(
+        options: SleepTimerOptions,
+        openSettingsOnFailure: Boolean = true
+    ) = withContext(Dispatchers.IO) {
         val stillOn = mutableListOf<String>()
 
-        if (options.disableBluetooth && !disableBluetooth()) stillOn += "Bluetooth"
-        if (options.disableWifi && !disableWifi()) stillOn += "Wi-Fi"
-        if (options.disableMobileData && !disableMobileData()) stillOn += "Mobile data"
-        if (options.disableGps && !disableGps()) stillOn += "Location"
+        if (options.disableBluetooth && !disableBluetooth(openSettingsOnFailure)) stillOn += "Bluetooth"
+        if (options.disableWifi && !disableWifi(openSettingsOnFailure)) stillOn += "Wi-Fi"
+        if (options.disableMobileData && !disableMobileData(openSettingsOnFailure)) stillOn += "Mobile data"
+        if (options.disableGps && !disableGps(openSettingsOnFailure)) stillOn += "Location"
 
         if (stillOn.isNotEmpty()) {
             Handler(Looper.getMainLooper()).post {

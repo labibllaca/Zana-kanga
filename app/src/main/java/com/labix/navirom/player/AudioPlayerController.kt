@@ -18,10 +18,12 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.widget.Toast
 import com.labix.navirom.data.api.HttpClientProvider
 import com.labix.navirom.data.api.UrlRedaction
 import com.labix.navirom.data.cache.OfflineDownloadManager
 import com.labix.navirom.data.local.CachedTrackDao
+import com.labix.navirom.data.local.LocalAudioRepository
 import com.labix.navirom.data.local.NaviromDatabase
 import com.labix.navirom.data.local.PlaybackQueueDao
 import com.labix.navirom.data.local.PlaybackQueueEntity
@@ -518,6 +520,7 @@ class AudioPlayerController(
 
         override fun onLost(network: Network) {
             networkAvailable = false
+            if (SleepTimerPlaybackPolicy.isLocalPlayback(_playbackState.value.currentTrack)) return
             val state = _playbackState.value
             if (state.isPlaying || state.isBuffering) {
                 waitingForNetwork = true
@@ -589,6 +592,14 @@ class AudioPlayerController(
 
         val state = _playbackState.value
         when {
+            SleepTimerPlaybackPolicy.shouldHandOverToWakeAlarm(
+                sleepFolderPlaybackActive,
+                snapshot != null
+            ) && snapshot != null -> {
+                sleepFolderPlaybackActive = false
+                pendingWakeAlarmSeekMs = snapshot.positionMs
+                playAlarmQueue(snapshot.track, snapshot.queue.ifEmpty { listOf(snapshot.track) })
+            }
             state.isPlaying && state.currentTrack != null -> applyAlarmVolume()
             snapshot != null && state.currentTrack?.id == snapshot.track.id -> {
                 applyAlarmVolume()
@@ -625,6 +636,7 @@ class AudioPlayerController(
 
     /** Alarm playback ignores shuffle so it always wakes the listener with the saved song. */
     private fun playAlarmQueue(track: NaviromTrack, queue: List<NaviromTrack>) {
+        sleepFolderPlaybackActive = false
         originalQueueList = queue
         _queue.value = queue
         persistQueueToRoom(queue)
@@ -712,6 +724,9 @@ class AudioPlayerController(
     }
     private var currentSleepTimerOptions = SleepTimerOptions()
     private val deviceConnectionManager = DeviceConnectionManager(context)
+    private val localAudioRepository = LocalAudioRepository(context.applicationContext)
+    private val deviceAdminManager = DeviceAdminManager(context)
+    private var sleepFolderPlaybackActive = false
     private var isPreparingNextForCrossfade = false
     private var hasCheckedQueueForCurrentTrack = false
     private var midSongCheckJob: Job? = null
@@ -928,7 +943,9 @@ class AudioPlayerController(
                 .collect { state ->
                     NaviromPlaybackService.updateService(context, state)
                     val track = state.currentTrack
-                    if (track != null) {
+                    if (track != null &&
+                        SleepTimerPlaybackPolicy.shouldPersistSession(sleepFolderPlaybackActive)
+                    ) {
                         try {
                             playerStatePrefs.edit()
                                 .putString("last_track_id", track.id)
@@ -1668,6 +1685,7 @@ class AudioPlayerController(
 
     fun playTrackList(tracks: List<NaviromTrack>, startIndex: Int = 0) {
         if (tracks.isEmpty()) return
+        sleepFolderPlaybackActive = false
         originalQueueList = tracks
         val start = resolvePlaybackStart(tracks, startIndex, _playbackState.value.isShuffle)
         _queue.value = start.queue
@@ -1684,6 +1702,7 @@ class AudioPlayerController(
     fun playQueueIndex(index: Int): NaviromTrack? {
         val currentQueue = _queue.value
         val track = queueTrackAt(currentQueue, index) ?: return null
+        sleepFolderPlaybackActive = false
         _currentIndex.value = index
         playCurrentTrack()
         return track
@@ -2288,6 +2307,38 @@ class AudioPlayerController(
         }
     }
 
+    private suspend fun startRandomFolderPlayback(options: SleepTimerOptions): Boolean {
+        if (!options.playRandomFromFolder) return false
+        val tracks = try {
+            withContext(Dispatchers.IO) { localAudioRepository.getLocalAudioTracks() }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val folders = localAudioRepository.groupTracksIntoFolders(tracks)
+        val queue = SleepFolderSelection.shuffledQueue(folders, options.randomFolderPath)
+        if (!SleepTimerPlaybackPolicy.shouldStartRandomFolder(options, queue.size)) return false
+        sleepFolderPlaybackActive = true
+        originalQueueList = queue
+        _queue.value = queue
+        _currentIndex.value = 0
+        playCurrentTrack()
+        return true
+    }
+
+    private suspend fun lockScreenFromSleepTimer(): Boolean {
+        val locked = withContext(Dispatchers.Main) { deviceAdminManager.lockNow() }
+        if (!locked) {
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    context,
+                    "Sleep timer: activate Device Admin in Sleep Timer settings to lock the screen",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+        return locked
+    }
+
     fun updateSleepTimerOptions(options: SleepTimerOptions) {
         currentSleepTimerOptions = options
         _playbackState.update { it.copy(sleepTimerOptions = options) }
@@ -2330,7 +2381,14 @@ class AudioPlayerController(
                         it.copy(sleepTimerMinutesLeft = null, sleepTimerSecondsLeft = null)
                     }
                 },
-                executeActions = deviceConnectionManager::executeSleepTimerActions,
+                executeActions = { options ->
+                    deviceConnectionManager.executeSleepTimerActions(
+                        options,
+                        openSettingsOnFailure = !options.lockScreen
+                    )
+                },
+                startRandomFolderPlayback = ::startRandomFolderPlayback,
+                lockScreen = { lockScreenFromSleepTimer() },
                 onExpirySnapshot = ::saveWakeAlarmSnapshot
             )
         }
@@ -2375,7 +2433,14 @@ class AudioPlayerController(
                             it.copy(sleepTimerMinutesLeft = null, sleepTimerSecondsLeft = null)
                         }
                     },
-                    executeActions = deviceConnectionManager::executeSleepTimerActions,
+                    executeActions = { options ->
+                        deviceConnectionManager.executeSleepTimerActions(
+                            options,
+                            openSettingsOnFailure = !options.lockScreen
+                        )
+                    },
+                    startRandomFolderPlayback = ::startRandomFolderPlayback,
+                    lockScreen = { lockScreenFromSleepTimer() },
                     onExpirySnapshot = ::saveWakeAlarmSnapshot
                 )
             } finally {
