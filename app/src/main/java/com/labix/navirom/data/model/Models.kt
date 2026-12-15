@@ -85,7 +85,10 @@ data class SleepTimerOptions(
     val disableBluetooth: Boolean = false,
     val disableWifi: Boolean = false,
     val disableMobileData: Boolean = false,
-    val disableGps: Boolean = false
+    val disableGps: Boolean = false,
+    val lockScreen: Boolean = false,
+    val playRandomFromFolder: Boolean = false,
+    val randomFolderPath: String? = null
 )
 
 data class PlaybackState(

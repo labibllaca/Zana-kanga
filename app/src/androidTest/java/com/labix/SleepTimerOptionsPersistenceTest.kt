@@ -24,7 +24,10 @@ class SleepTimerOptionsPersistenceTest {
                 disableBluetooth = true,
                 disableWifi = true,
                 disableMobileData = true,
-                disableGps = true
+                disableGps = true,
+                lockScreen = true,
+                playRandomFromFolder = true,
+                randomFolderPath = "/storage/emulated/0/Music/Sleep"
             )
             SleepTimerOptionsPreferences.save(preferences, selectedOptions)
 
