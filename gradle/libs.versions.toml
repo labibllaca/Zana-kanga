@@ -1,6 +1,6 @@
 [versions]
-appVersionCode = "78"
-appVersionName = "1.65.13"
+appVersionCode = "80"
+appVersionName = "1.65.15"
 paletteKtx = "1.0.0"
 agp = "9.1.1"
 coreKtx = "1.18.0"
