@@ -29,6 +29,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.labix.navirom.data.stats.DayStat
 import com.labix.navirom.data.stats.ListeningStatsSummary
+import com.labix.navirom.data.stats.SleepDate
+import com.labix.navirom.data.stats.SleepLogEntry
+import com.labix.navirom.data.stats.SleepStats
+import com.labix.navirom.data.local.SleepTriggerEventEntity
+import com.labix.navirom.ui.components.SleepHistorySection
 import com.labix.navirom.ui.AppLanguage
 import com.labix.navirom.ui.NaviromStrings
 import com.labix.navirom.ui.layout.responsiveStatsMaxWidth
@@ -42,12 +47,27 @@ fun ListeningStatsScreen(
     appLanguage: AppLanguage,
     onClearStats: () -> Unit,
     onBack: () -> Unit,
+    sleepEvents: List<SleepTriggerEventEntity> = emptyList(),
+    onClearSleep: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     fun str(key: String): String = NaviromStrings.get(key, appLanguage)
 
     var showClearDialog by remember { mutableStateOf(false) }
+    var showClearSleepDialog by remember { mutableStateOf(false) }
     var selectedDayIndex by remember { mutableStateOf<Int?>(null) }
+    var sleepPeriodMode by remember { mutableStateOf(SleepPeriodMode.WEEK) }
+    var sleepAnchorDate by remember { mutableStateOf(SleepStats.today()) }
+    val localTimeZone = remember { java.util.TimeZone.getDefault() }
+    val sleepEntries = remember(sleepEvents) {
+        sleepEvents.map { SleepLogEntry(it.tappedAt, it.stickerLabel, it.folderPath) }
+    }
+    val sleepBounds = remember(sleepAnchorDate, sleepPeriodMode, localTimeZone) {
+        SleepPeriodNavigation.bounds(sleepAnchorDate, sleepPeriodMode, localTimeZone)
+    }
+    val sleepPeriodStats = remember(sleepEntries, sleepBounds, localTimeZone) {
+        SleepStats.aggregate(sleepEntries, sleepBounds.first, sleepBounds.second, localTimeZone)
+    }
 
     val formatSeconds: (Long) -> String = { totalSec ->
         val hours = totalSec / 3600
@@ -74,6 +94,15 @@ fun ListeningStatsScreen(
                     }
                 },
                 actions = {
+                    if (sleepEvents.isNotEmpty()) {
+                        IconButton(onClick = { showClearSleepDialog = true }) {
+                            Icon(
+                                Icons.Outlined.DeleteSweep,
+                                contentDescription = str("sleep_history_clear"),
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                     if (stats.totalListeningSeconds > 0) {
                         IconButton(onClick = { showClearDialog = true }) {
                             Icon(
@@ -101,6 +130,25 @@ fun ListeningStatsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp)
           ) {
+            SleepHistorySection(
+                stats = sleepPeriodStats,
+                appLanguage = appLanguage,
+                mode = sleepPeriodMode,
+                onModeChange = {
+                    sleepPeriodMode = it
+                    sleepAnchorDate = SleepStats.today()
+                },
+                onNavigate = { amount ->
+                    sleepAnchorDate = SleepPeriodNavigation.move(
+                        sleepAnchorDate,
+                        sleepPeriodMode,
+                        amount,
+                        localTimeZone
+                    )
+                },
+                onClear = { showClearSleepDialog = true }
+            )
+            Spacer(modifier = Modifier.height(20.dp))
             if (stats.totalListeningSeconds == 0L && stats.totalTracksPlayed == 0) {
                 // Empty state
                 Card(
@@ -629,6 +677,23 @@ fun ListeningStatsScreen(
                 TextButton(onClick = { showClearDialog = false }) {
                     Text(str("btn_cancel"))
                 }
+            }
+        )
+    }
+
+    if (showClearSleepDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearSleepDialog = false },
+            title = { Text(str("sleep_history_clear")) },
+            text = { Text(str("sleep_history_clear_confirm")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onClearSleep()
+                    showClearSleepDialog = false
+                }) { Text(str("exit_dialog_confirm"), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearSleepDialog = false }) { Text(str("exit_dialog_cancel")) }
             }
         )
     }

@@ -102,6 +102,8 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
     private val sleepDb = NaviromSleepDatabase.getDatabase(application)
     val nfcStickers: StateFlow<List<NfcStickerEntity>> = sleepDb.nfcStickerDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val sleepEvents: StateFlow<List<SleepTriggerEventEntity>> = sleepDb.sleepTriggerEventDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     private val _showNfcStickers = MutableStateFlow(false)
     val showNfcStickers: StateFlow<Boolean> = _showNfcStickers.asStateFlow()
 
@@ -138,6 +140,10 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             sleepDb.nfcStickerDao().update(uid, label, folderId, folderPath)
         }
+    }
+
+    fun clearSleepLog() {
+        viewModelScope.launch(Dispatchers.IO) { sleepDb.sleepTriggerEventDao().clearAll() }
     }
     private val cachedTrackDao = db.cachedTrackDao()
     private val playlistDao = db.playlistDao()

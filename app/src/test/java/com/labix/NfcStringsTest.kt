@@ -15,7 +15,12 @@ class NfcStringsTest {
         "nfc_sticker_delete_confirm", "nfc_sticker_exists", "nfc_sticker_replace",
         "nfc_sticker_ndef_warning", "nfc_sticker_last_used", "nfc_sticker_registered",
         "nfc_sticker_never_used", "nfc_sticker_name_label", "nfc_sticker_folder_label",
-        "nfc_greeting_no_tracks"
+        "nfc_greeting_no_tracks",
+        "sleep_history_title", "sleep_history_night_first", "sleep_history_week",
+        "sleep_history_month", "sleep_history_previous", "sleep_history_next",
+        "sleep_history_average", "sleep_history_nights_logged", "sleep_history_earliest",
+        "sleep_history_latest", "sleep_history_clear", "sleep_history_clear_confirm",
+        "sleep_history_empty"
     )
 
     @Test

@@ -111,6 +111,7 @@ fun NaviromApp(
 
     val currentLyrics by viewModel.currentLyrics.collectAsStateWithLifecycle()
     val listeningStats by viewModel.listeningStats.collectAsStateWithLifecycle()
+    val sleepEvents by viewModel.sleepEvents.collectAsStateWithLifecycle()
     val isStatsScreenVisible by viewModel.isStatsScreenVisible.collectAsStateWithLifecycle()
     val shakeNotificationMessage by viewModel.shakeNotificationMessage.collectAsStateWithLifecycle()
 
@@ -501,6 +502,8 @@ fun NaviromApp(
                     stats = listeningStats,
                     appLanguage = appLanguage,
                     onClearStats = { viewModel.clearListeningStats() },
+                    sleepEvents = sleepEvents,
+                    onClearSleep = viewModel::clearSleepLog,
                     onBack = { viewModel.setStatsScreenVisible(false) }
                 )
             }
