@@ -28,7 +28,11 @@ import com.labix.navirom.data.api.HttpClientProvider
 import com.labix.navirom.data.api.NaviromSubsonicClient
 import com.labix.navirom.data.cache.OfflineDownloadManager
 import com.labix.navirom.data.local.CachedTrackEntity
+import com.labix.navirom.data.local.LocalAudioRepository
 import com.labix.navirom.data.local.NaviromDatabase
+import com.labix.navirom.data.local.NaviromSleepDatabase
+import com.labix.navirom.data.local.SleepTimerOptionsPreferences
+import com.labix.navirom.data.local.SleepTriggerEventEntity
 import com.labix.navirom.data.model.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.firstOrNull
@@ -46,6 +50,7 @@ class NaviromPlaybackService : MediaBrowserService() {
     private var lastNotifiedBitmap: Bitmap? = null
     private var lastNotifiedAlarmActive: Boolean = false
     private var lastNotifiedStatus: String? = null
+    private var nfcLockJob: Job? = null
     private var isForegroundService = false
         set(value) {
             field = value
@@ -70,6 +75,15 @@ class NaviromPlaybackService : MediaBrowserService() {
         const val ACTION_ALARM_STOP = "com.labix.navirom.ACTION_ALARM_STOP"
         const val ACTION_UPDATE_STATE = "com.labix.navirom.ACTION_UPDATE_STATE"
         const val EXTRA_SEEK_POSITION = "extra_seek_position"
+
+        const val ACTION_NFC_TRIGGER = "com.labix.navirom.ACTION_NFC_TRIGGER"
+        const val ACTION_NFC_STATUS = "com.labix.navirom.ACTION_NFC_STATUS"
+        const val EXTRA_NFC_FOLDER_PATH = "extra_nfc_folder_path"
+        const val EXTRA_NFC_STICKER_UID = "extra_nfc_sticker_uid"
+        const val EXTRA_NFC_STATUS = "extra_nfc_status"
+        const val NFC_STATUS_STARTED = "started"
+        const val NFC_STATUS_NO_TRACKS = "no_tracks"
+        const val NFC_STATUS_IGNORED = "ignored"
 
         // MediaBrowser IDs for Android Auto / Android Automotive
         const val MEDIA_ROOT_ID = "navirom_root"
@@ -705,33 +719,18 @@ class NaviromPlaybackService : MediaBrowserService() {
             ACTION_WAKE_ALARM -> {
                 // Enter the foreground before playback so Android 15+ grants audio focus
                 // and the 5-second startForeground deadline is met.
-                try {
-                    val startNotification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        Notification.Builder(this, CHANNEL_ID)
-                    } else {
-                        @Suppress("DEPRECATION")
-                        Notification.Builder(this)
-                    }
-                        .setSmallIcon(R.drawable.ic_notif_music)
-                        .setContentTitle("Navirom")
-                        .setContentText("Wake alarm")
-                        .setOngoing(true)
-                        .build()
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        startForeground(
-                            NOTIFICATION_ID,
-                            startNotification,
-                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-                        )
-                    } else {
-                        startForeground(NOTIFICATION_ID, startNotification)
-                    }
-                    isForegroundService = true
-                } catch (_: Throwable) {}
+                startForegroundForPlayback("Wake alarm")
                 val preferences = WakeAlarmPreferences(
                     getSharedPreferences(WakeAlarmPreferences.PREFERENCES_NAME, Context.MODE_PRIVATE)
                 )
                 player.startWakeAlarm(preferences.loadSnapshot())
+            }
+            ACTION_NFC_TRIGGER -> {
+                startForegroundForPlayback("Bedtime")
+                runNfcTrigger(
+                    folderPath = intent.getStringExtra(EXTRA_NFC_FOLDER_PATH),
+                    stickerUid = intent.getStringExtra(EXTRA_NFC_STICKER_UID)
+                )
             }
             ACTION_ALARM_STOP -> player.stopWakeAlarm()
             ACTION_PLAY -> player.resume()
@@ -783,6 +782,123 @@ class NaviromPlaybackService : MediaBrowserService() {
 
         updatePlaybackAndNotification()
         return START_STICKY
+    }
+
+    /** Enter the foreground before playback so Android 15+ grants audio focus in time. */
+    private fun startForegroundForPlayback(text: String) {
+        try {
+            val startNotification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this)
+            }
+                .setSmallIcon(R.drawable.ic_notif_music)
+                .setContentTitle("Navirom")
+                .setContentText(text)
+                .setOngoing(true)
+                .build()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    startNotification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, startNotification)
+            }
+            isForegroundService = true
+        } catch (_: Throwable) {}
+    }
+
+    private fun notifyNfcStatus(status: String) {
+        try {
+            sendBroadcast(
+                Intent(ACTION_NFC_STATUS)
+                    .setPackage(packageName)
+                    .putExtra(EXTRA_NFC_STATUS, status)
+            )
+        } catch (_: Throwable) {}
+    }
+
+    /**
+     * Single owner of the bedtime trigger: resolves the sticker's folder once, records the tap,
+     * starts/continues playback with its own 30-minute stop timer, then applies the saved
+     * shutdown actions. All of it survives the short-lived greeting activity.
+     */
+    private fun runNfcTrigger(folderPath: String?, stickerUid: String?) {
+        nfcLockJob?.cancel()
+        serviceScope.launch {
+            val player = getOrInitPlayerController()
+            val db = NaviromSleepDatabase.getDatabase(this@NaviromPlaybackService)
+            val sticker = stickerUid?.let { db.nfcStickerDao().findByUid(it) }
+            if (sticker == null) {
+                notifyNfcStatus(NFC_STATUS_IGNORED)
+                return@launch
+            }
+
+            val tappedAt = System.currentTimeMillis()
+            val resolvedFolder = folderPath ?: sticker.folderPath
+            val queue = try {
+                val repository = LocalAudioRepository(this@NaviromPlaybackService)
+                val folders = repository.groupTracksIntoFolders(repository.getLocalAudioTracks())
+                SleepFolderSelection.shuffledQueue(folders, resolvedFolder)
+            } catch (_: Exception) {
+                emptyList()
+            }
+
+            val decision = NfcTriggerPolicy.decide(
+                isRegistered = true,
+                folderPlayable = queue.isNotEmpty(),
+                wakeAlarmRinging = player.isWakeAlarmActive,
+                sameFolderAlreadyPlaying = player.isPlayingFolder(resolvedFolder)
+            )
+            if (decision == NfcTriggerDecision.IGNORE) {
+                notifyNfcStatus(NFC_STATUS_IGNORED)
+                return@launch
+            }
+
+            db.sleepTriggerEventDao().insert(
+                SleepTriggerEventEntity(
+                    tappedAt = tappedAt,
+                    stickerUid = sticker.uid,
+                    stickerLabel = sticker.label,
+                    folderPath = resolvedFolder
+                )
+            )
+            db.nfcStickerDao().markTriggered(sticker.uid, tappedAt)
+
+            if (decision == NfcTriggerDecision.NO_PLAYABLE_TRACKS) {
+                notifyNfcStatus(NFC_STATUS_NO_TRACKS)
+                return@launch
+            }
+
+            withContext(Dispatchers.Main) {
+                if (decision == NfcTriggerDecision.START) {
+                    player.startNfcFolderSession(queue)
+                }
+                player.startNfcStopTimer()
+            }
+
+            val options = SleepTimerOptionsPreferences.load(
+                getSharedPreferences("navirom_prefs", Context.MODE_PRIVATE)
+            )
+            try {
+                DeviceConnectionManager(this@NaviromPlaybackService)
+                    .executeSleepTimerActions(options)
+            } catch (_: Throwable) {}
+
+            notifyNfcStatus(NFC_STATUS_STARTED)
+
+            if (options.lockScreen) {
+                nfcLockJob = serviceScope.launch {
+                    delay(3_000)
+                    try {
+                        DeviceAdminManager(this@NaviromPlaybackService).lockNow()
+                    } catch (_: Throwable) {}
+                }
+            }
+        }
     }
 
     private fun updatePlaybackAndNotification() {

@@ -262,7 +262,8 @@ class AudioPlayerController(
                         enabled = nightSleepTimerEnabled,
                         wasPlaying = wasPlaying,
                         isPlaying = state.isPlaying,
-                        nightTimerActive = isNightSleepTimer && sleepTimerJob?.isActive == true,
+                        nightTimerActive = (isNightSleepTimer && sleepTimerJob?.isActive == true) ||
+                            nfcSessionActive,
                         hour = now.get(Calendar.HOUR_OF_DAY),
                         minute = now.get(Calendar.MINUTE)
                     )
@@ -539,6 +540,22 @@ class AudioPlayerController(
     private var wakeAlarmPreviousSystemVolume: Int? = null
     private var pendingWakeAlarmSeekMs: Long? = null
 
+    /** An NFC sticker owns playback and its own 30-minute stop countdown. */
+    private var nfcSessionActive = false
+
+    private val nfcStopTimer = NfcStopTimer(
+        scope = scope,
+        onTick = { remainingSeconds ->
+            _playbackState.update {
+                it.copy(
+                    sleepTimerSecondsLeft = remainingSeconds.toInt(),
+                    sleepTimerMinutesLeft = ((remainingSeconds + 59) / 60).toInt()
+                )
+            }
+        },
+        onExpire = ::finishNfcSession
+    )
+
 
     /** Every primary-player volume write passes through here so the alarm ramp survives crossfades. */
     private fun alarmScaled(base: Float): Float = (base * wakeAlarmVolumeScale).coerceIn(0f, 1f)
@@ -578,6 +595,7 @@ class AudioPlayerController(
      * ramps when music is already playing) and raises the volume every 15 seconds.
      */
     fun startWakeAlarm(snapshot: WakeAlarmSnapshot?) {
+        endNfcSession()
         wakeAlarmActive = true
         wakeAlarmVolumeScale = WakeAlarmRamp.START_LEVEL
         raiseSystemMediaVolume()
@@ -903,6 +921,7 @@ class AudioPlayerController(
     companion object {
         private const val WAKE_ALARM_FAILED_CHANNEL_ID = "wake_alarm_failed"
         private const val WAKE_ALARM_FAILED_NOTIFICATION_ID = 7402
+        const val NFC_SLEEP_MINUTES = 30
 
         @Volatile
         private var INSTANCE: AudioPlayerController? = null
@@ -1685,6 +1704,7 @@ class AudioPlayerController(
 
     fun playTrackList(tracks: List<NaviromTrack>, startIndex: Int = 0) {
         if (tracks.isEmpty()) return
+        endNfcSession()
         sleepFolderPlaybackActive = false
         originalQueueList = tracks
         val start = resolvePlaybackStart(tracks, startIndex, _playbackState.value.isShuffle)
@@ -2304,6 +2324,57 @@ class AudioPlayerController(
             } catch (e: Exception) {
                 Log.w("AudioPlayer", "Failed to set playback speed", e)
             }
+        }
+    }
+
+    /**
+     * Starts a transient shuffled folder session for an NFC sticker. The persisted queue and
+     * last-track snapshot are left untouched, like the sleep-timer folder playback.
+     */
+    fun startNfcFolderSession(tracks: List<NaviromTrack>) {
+        if (tracks.isEmpty()) return
+        nfcSessionActive = true
+        sleepFolderPlaybackActive = true
+        originalQueueList = tracks
+        _queue.value = tracks
+        _currentIndex.value = 0
+        playCurrentTrack()
+    }
+
+    /** Starts or restarts the NFC stop countdown, replacing any general sleep timer. */
+    fun startNfcStopTimer(minutes: Int = NFC_SLEEP_MINUTES) {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        isNightSleepTimer = false
+        _playbackState.update {
+            it.copy(
+                sleepTimerMinutesLeft = minutes,
+                sleepTimerSecondsLeft = minutes * 60
+            )
+        }
+        nfcStopTimer.start(minutes)
+    }
+
+    fun isPlayingFolder(folderPath: String?): Boolean {
+        val folder = folderPath?.trimEnd('/')?.takeIf { it.isNotBlank() } ?: return false
+        if (!_playbackState.value.isPlaying) return false
+        val track = _playbackState.value.currentTrack ?: return false
+        val trackPath = track.path.ifBlank { track.localFilePath ?: "" }.trimEnd('/')
+        if (trackPath.isBlank()) return false
+        return trackPath == folder || trackPath.startsWith("$folder/")
+    }
+
+    private fun endNfcSession() {
+        nfcSessionActive = false
+        nfcStopTimer.stop()
+    }
+
+    private fun finishNfcSession() {
+        if (!nfcSessionActive) return
+        endNfcSession()
+        pause()
+        _playbackState.update {
+            it.copy(sleepTimerMinutesLeft = null, sleepTimerSecondsLeft = null)
         }
     }
 
