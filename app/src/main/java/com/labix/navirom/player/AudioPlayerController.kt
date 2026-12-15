@@ -2341,6 +2341,11 @@ class AudioPlayerController(
         playCurrentTrack()
     }
 
+    /** Keep an already-playing folder queue, but make it subject to the NFC stop timer. */
+    fun continueNfcFolderSession() {
+        nfcSessionActive = true
+    }
+
     /** Starts or restarts the NFC stop countdown, replacing any general sleep timer. */
     fun startNfcStopTimer(minutes: Int = NFC_SLEEP_MINUTES) {
         sleepTimerJob?.cancel()
@@ -2365,17 +2370,18 @@ class AudioPlayerController(
     }
 
     private fun endNfcSession() {
+        if (!nfcSessionActive) return
         nfcSessionActive = false
         nfcStopTimer.stop()
+        _playbackState.update {
+            it.copy(sleepTimerMinutesLeft = null, sleepTimerSecondsLeft = null)
+        }
     }
 
     private fun finishNfcSession() {
         if (!nfcSessionActive) return
         endNfcSession()
         pause()
-        _playbackState.update {
-            it.copy(sleepTimerMinutesLeft = null, sleepTimerSecondsLeft = null)
-        }
     }
 
     private suspend fun startRandomFolderPlayback(options: SleepTimerOptions): Boolean {
