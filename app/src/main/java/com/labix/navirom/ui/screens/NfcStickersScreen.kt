@@ -43,6 +43,8 @@ fun NfcStickersScreen(
     stickers: List<NfcStickerEntity>,
     folders: List<LocalMusicFolder>,
     appLanguage: AppLanguage,
+    userName: String,
+    onUserNameChange: (String) -> Unit,
     onSave: (uid: String, folder: LocalMusicFolder, label: String) -> Unit,
     onDelete: (String) -> Unit,
     onUpdate: (uid: String, label: String, folderId: String, folderPath: String) -> Unit,
@@ -185,6 +187,13 @@ fun NfcStickersScreen(
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            OutlinedTextField(
+                value = userName,
+                onValueChange = onUserNameChange,
+                label = { Text(str("nfc_greeting_name_label")) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("nfc_greeting_name_input")
+            )
             Text(str("nfc_sticker_screen_hint"), style = MaterialTheme.typography.bodyMedium)
             if (adapter == null) {
                 Text(str("nfc_sticker_no_hardware"), color = MaterialTheme.colorScheme.error)

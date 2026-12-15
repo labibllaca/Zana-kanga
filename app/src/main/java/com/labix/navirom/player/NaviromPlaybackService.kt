@@ -78,6 +78,7 @@ class NaviromPlaybackService : MediaBrowserService() {
         const val EXTRA_SEEK_POSITION = "extra_seek_position"
 
         const val ACTION_NFC_TRIGGER = "com.labix.navirom.ACTION_NFC_TRIGGER"
+        const val ACTION_PLAY_FOLDER = "com.labix.navirom.ACTION_PLAY_FOLDER"
         const val ACTION_NFC_STATUS = "com.labix.navirom.ACTION_NFC_STATUS"
         const val EXTRA_NFC_STICKER_UID = "extra_nfc_sticker_uid"
         const val EXTRA_NFC_COMMAND_FOLDER_PATH = "extra_nfc_command_folder_path"
@@ -743,6 +744,12 @@ class NaviromPlaybackService : MediaBrowserService() {
                     commandFolderPath = intent.getStringExtra(EXTRA_NFC_COMMAND_FOLDER_PATH)
                 )
             }
+            ACTION_PLAY_FOLDER -> {
+                val folderPath = intent.getStringExtra(EXTRA_NFC_COMMAND_FOLDER_PATH)
+                if (folderPath.isNullOrBlank()) return START_NOT_STICKY
+                startForegroundForPlayback("Bedtime")
+                runNfcTrigger(stickerUid = null, commandFolderPath = folderPath)
+            }
             ACTION_ALARM_STOP -> player.stopWakeAlarm()
             ACTION_PLAY -> player.resume()
             ACTION_PAUSE -> player.pause()
@@ -840,17 +847,18 @@ class NaviromPlaybackService : MediaBrowserService() {
     private fun runNfcTrigger(stickerUid: String?, commandFolderPath: String?) {
         nfcLockJob?.cancel()
         serviceScope.launch {
+            withContext(NonCancellable) {
             val player = getOrInitPlayerController()
             val db = NaviromSleepDatabase.getDatabase(this@NaviromPlaybackService)
             val sticker = stickerUid?.let { db.nfcStickerDao().findByUid(it) }
             val target = NfcTriggerTargetResolver.resolve(commandFolderPath, sticker)
             if (target == null) {
                 notifyNfcStatus(NFC_STATUS_IGNORED)
-                return@launch
+                return@withContext
             }
             if (player.isWakeAlarmActive) {
                 notifyNfcStatus(NFC_STATUS_IGNORED)
-                return@launch
+                return@withContext
             }
             notifyNfcStatus(NFC_STATUS_ACCEPTED)
 
@@ -858,13 +866,16 @@ class NaviromPlaybackService : MediaBrowserService() {
             val resolvedFolder = target.folderPath
             val playbackPrefs = getSharedPreferences("navirom_prefs", Context.MODE_PRIVATE)
             val disabledFolderIds = playbackPrefs.getStringSet("disabled_local_folder_ids", emptySet()).orEmpty()
-            val queue = try {
-                val repository = LocalAudioRepository(this@NaviromPlaybackService)
-                val folders = repository.groupTracksIntoFolders(repository.getLocalAudioTracks())
-                if (resolvedFolder in disabledFolderIds) emptyList()
-                else SleepFolderSelection.shuffledQueue(folders, resolvedFolder)
-            } catch (_: Exception) {
-                emptyList()
+            val queue = withContext(Dispatchers.IO) {
+                try {
+                    val repository = LocalAudioRepository(this@NaviromPlaybackService)
+                    val tracks = repository.getLocalAudioTracks()
+                    val folders = repository.groupTracksIntoFolders(tracks)
+                    if (resolvedFolder in disabledFolderIds) emptyList()
+                    else SleepFolderSelection.shuffledQueue(folders, resolvedFolder)
+                } catch (_: Exception) {
+                    emptyList()
+                }
             }
 
             val decision = NfcTriggerPolicy.decide(
@@ -875,7 +886,7 @@ class NaviromPlaybackService : MediaBrowserService() {
             )
             if (decision == NfcTriggerDecision.IGNORE) {
                 notifyNfcStatus(NFC_STATUS_IGNORED)
-                return@launch
+                return@withContext
             }
 
             db.sleepTriggerEventDao().insert(
@@ -890,7 +901,7 @@ class NaviromPlaybackService : MediaBrowserService() {
 
             if (decision == NfcTriggerDecision.NO_PLAYABLE_TRACKS) {
                 notifyNfcStatus(NFC_STATUS_NO_TRACKS)
-                return@launch
+                return@withContext
             }
 
             withContext(Dispatchers.Main) {
@@ -913,15 +924,25 @@ class NaviromPlaybackService : MediaBrowserService() {
                     )
             } catch (_: Throwable) {}
 
+            // BT/Wi-Fi toggles can interrupt audio routing; make sure playback continues.
+            withContext(Dispatchers.Main) {
+                val state = player.playbackState.value
+                if (state.currentTrack != null && (decision == NfcTriggerDecision.START || decision == NfcTriggerDecision.CONTINUE)) {
+                    if (state.isPlaying) {
+                        player.pause()
+                    }
+                    player.resume()
+                }
+            }
+
             notifyNfcStatus(NFC_STATUS_STARTED)
 
             if (options.lockScreen) {
-                nfcLockJob = serviceScope.launch {
-                    delay(3_000)
-                    try {
-                        DeviceAdminManager(this@NaviromPlaybackService).lockNow()
-                    } catch (_: Throwable) {}
-                }
+                delay(3_000)
+                try {
+                    DeviceAdminManager(this@NaviromPlaybackService).lockNow()
+                } catch (_: Throwable) {}
+            }
             }
         }
     }

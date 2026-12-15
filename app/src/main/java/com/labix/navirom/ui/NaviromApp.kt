@@ -765,6 +765,8 @@ fun TabContent(
                 stickers = nfcStickers,
                 folders = allDiscoveredLocalFolders,
                 appLanguage = appLanguage,
+                userName = userName,
+                onUserNameChange = viewModel::setUserName,
                 onSave = { uid, folder, label ->
                     viewModel.saveNfcSticker(uid, folder.id, folder.path, label)
                 },
@@ -785,7 +787,7 @@ fun TabContent(
                         mostPlayedAlbums = mostPlayedAlbums,
                         randomAlbums = randomAlbums,
                         onRefreshRandomAlbums = { viewModel.refreshRandomAlbums() },
-                        profileName = serverState.username,
+                        profileName = userName,
                         newestTracks = newestTracks,
                         artists = artists,
                         quickMixTracks = quickMixTracks,

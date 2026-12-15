@@ -646,27 +646,49 @@ private fun LocalFoldersView(
             }
         }
 
-        if (enabledFolders.isNotEmpty()) {
+        if (allFoldersWithMusic.isNotEmpty()) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp, bottom = 2.dp)
                 ) {
-                    Text(
-                        text = "${str("local_folders_header")} (${visibleFolders.size})",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = String.format(
-                            str("local_folders_active"),
-                            enabledFolders.size,
-                            allFoldersWithMusic.size
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.tertiary
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${str("local_folders_header")} (${visibleFolders.size})",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = String.format(
+                                str("local_folders_active"),
+                                enabledFolders.size,
+                                allFoldersWithMusic.size
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            haptics.click()
+                            if (allLocalSelected) onDeselectAllLocalFolders() else onSelectAllLocalFolders()
+                        },
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .testTag("local_folders_bulk_selection"),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    ) {
+                        Text(
+                            text = str(if (allLocalSelected) "deselect_all_local_folders" else "select_all_local_folders"),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
 

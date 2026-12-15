@@ -71,6 +71,11 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.Navirom.NfcTrigger">
             <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/vnd.navirom.nfc-command+json" />
+            </intent-filter>
+            <intent-filter>
                 <action android:name="android.nfc.action.TECH_DISCOVERED" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>

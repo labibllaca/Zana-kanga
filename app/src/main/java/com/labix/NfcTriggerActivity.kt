@@ -136,7 +136,8 @@ class NfcTriggerActivity : ComponentActivity() {
     }
 
     private fun handleTagIntent(intent: Intent?) {
-        if (intent == null || intent.action != NfcAdapter.ACTION_TECH_DISCOVERED) {
+        val action = intent?.action
+        if (action != NfcAdapter.ACTION_TECH_DISCOVERED && action != NfcAdapter.ACTION_NDEF_DISCOVERED) {
             finish()
             return
         }
