@@ -28,6 +28,7 @@
 - A midnight/post-midnight multi-tap sequence must produce one bedtime per night and retain all event rows; Task 2 tests attribution and first-event aggregation.
 - A valid tag whose folder disappeared or has no playable tracks must log and show the fallback, but must not start playback, timer, or shutdown actions; Task 3 tests the trigger decision.
 - An existing sleep timer must be cancelled/replaced by the NFC-specific 30-minute timer, whose expiry cannot call shared sleep-timer completion or start another folder; Task 3 tests replacement and stop-only expiry.
+- A direct external `ACTION_NFC_TRIGGER` must not start a bedtime session; Task 3 tests the one-use process-local request gate.
 - A tag containing NDEF data, an unknown tag, or a device without NFC must not cause wrong-app dispatch, accidental playback, or a crash; Tasks 4–5 cover registration warnings, manifest dispatch and no-adapter UI.
 
 ---
@@ -52,14 +53,14 @@
 - Sticker DAO supports observing/listing, lookup by normalized UID, insert/upsert, update label/folder/last-triggered time, and delete.
 - Event DAO supports insert, observe/query by timestamp range, and clear-all. Events retain label/path snapshots after sticker deletion.
 
-- [ ] **Step 1: Write failing UID tests** for byte sequence `00 0a ff` → `000AFF`, empty bytes → null, and a stable UID round-trip.
-- [ ] **Step 2: Run** `sh ./gradlew testDebugUnitTest --tests com.labix.NfcTagUidTest`; expect missing symbol or failing assertions.
-- [ ] **Step 3: Implement** `NfcTagUid.normalize(bytes: ByteArray): String?` with uppercase locale-independent two-digit hex encoding; reject zero-length UIDs.
-- [ ] **Step 4: Add Room entities/DAOs/database** with `nfc_stickers.uid` primary key, `sleep_trigger_events.id` auto-generated, and an index on `tappedAt`.
-- [ ] **Step 5: Add an instrumented Room test** that inserts/reads a sticker and event, deletes the sticker, and verifies the event's label/path snapshot remains.
-- [ ] **Step 6: Add backup exclusions** for `navirom_sleep.db` in cloud-backup and device-transfer rules, preserving backup behavior for `navirom_music.db`.
-- [ ] **Step 7: Verify** UID tests, `sh ./gradlew :app:assembleDebug`, and `sh ./gradlew :app:processDebugAndroidTestResources`; inspect generated manifest/resources and confirm existing `NaviromDatabase` remains version 5 and unchanged.
-- [ ] **Step 8: Commit** as `feat: add local NFC sticker and sleep log storage`.
+- [x] **Step 1: Write failing UID tests** for byte sequence `00 0a ff` → `000AFF`, empty bytes → null, and a stable UID round-trip.
+- [x] **Step 2: Run** `sh ./gradlew testDebugUnitTest --tests com.labix.NfcTagUidTest`; observed expected unresolved `NfcTagUid` before implementation.
+- [x] **Step 3: Implement** `NfcTagUid.normalize(bytes: ByteArray?): String?` with uppercase two-digit hex encoding; reject null/zero-length UIDs.
+- [x] **Step 4: Add Room entities/DAOs/database** with `nfc_stickers.uid` primary key, `sleep_trigger_events.id` auto-generated, and an index on `tappedAt`.
+- [ ] **Step 5: Run the instrumented Room test** that inserts/reads a sticker and event, deletes the sticker, and verifies the event's label/path snapshot remains. It compiles, but execution awaits a connected Android device.
+- [x] **Step 6: Add backup exclusions** for `navirom_sleep.db` in cloud-backup and device-transfer rules, preserving backup behavior for `navirom_music.db`.
+- [x] **Step 7: Verify** UID tests, `sh ./gradlew :app:assembleDebug`, Android-test resource/Kotlin compilation; merged APK confirms existing `NaviromDatabase` remains version 5 and unchanged.
+- [x] **Step 8: Commit** as `feat: add local NFC sticker and sleep log storage`.
 
 ### Task 2: Sleep-night aggregation
 
@@ -72,35 +73,38 @@
 - Produces `SleepDate(year: Int, month: Int, day: Int)`, `SleepNight(nightDate: SleepDate, bedtimeAt: Long?, bedtimeLabel: String?, tapCount: Int)`, and `SleepPeriodStats(startDate: SleepDate, endDate: SleepDate, nights: List<SleepNight>, averageBedtimeMinute: Int?, earliestBedtimeMinute: Int?, latestBedtimeMinute: Int?)`.
 - Produces pure `SleepStats.nightDate(tappedAt: Long, timeZone: TimeZone): SleepDate` and `SleepStats.aggregate(entries, startDate, endDate, timeZone): SleepPeriodStats`; use `Calendar` so minSdk 24 needs no Java-time desugaring.
 
-- [ ] **Step 1: Write failing tests** for 23:59 and 00:00–11:59 attribution to the prior night, 12:00 attribution to the current date, first event winning within a night, tap count including repeats, empty nights represented with null bedtime, Monday–Sunday and calendar-month bounds, and averages across midnight using circular minute-of-day distance.
-- [ ] **Step 2: Run** `sh ./gradlew testDebugUnitTest --tests com.labix.SleepStatsTest`; expect failures before implementation.
-- [ ] **Step 3: Implement** timezone-explicit night attribution and aggregation with `Calendar`. For averages, map post-midnight times onto the following part of the same night-axis (add 1440 minutes to times before noon), average, then format modulo 1440; use the earliest tap within each attributed night and preserve all events.
-- [ ] **Step 4: Run** the focused tests, then `sh ./gradlew testDebugUnitTest`; expect all tests pass.
-- [ ] **Step 5: Commit** as `feat: aggregate sticker bedtime history`.
+- [x] **Step 1: Write failing tests** for evening and post-midnight attribution, noon boundary, first event, repeat count, gaps, calendar boundaries, and cross-midnight averages.
+- [x] **Step 2: Run** focused tests; observed missing API before implementation and corrected two test expectations to reflect first-tap-wins.
+- [x] **Step 3: Implement** timezone-explicit night attribution and aggregation with `Calendar`; post-midnight times map to the following part of the same night-axis.
+- [x] **Step 4: Run** focused tests and full JVM suite; all pass.
+- [x] **Step 5: Commit** as `feat: aggregate sticker bedtime history`.
 
 ### Task 3: Durable trigger orchestration and NFC playback timer
 
 **Files:**
 - Create: `app/src/main/java/com/labix/navirom/player/NfcTriggerPolicy.kt`
+- Create: `app/src/main/java/com/labix/navirom/player/NfcTriggerRequestGate.kt`
 - Modify: `app/src/main/java/com/labix/navirom/player/AudioPlayerController.kt`
 - Modify: `app/src/main/java/com/labix/navirom/player/NaviromPlaybackService.kt`
 - Modify: `app/src/main/java/com/labix/navirom/player/DeviceConnectionManager.kt` only if the existing action API needs a no-settings-on-failure option for this trigger.
 - Test: `app/src/test/java/com/labix/NfcTriggerPolicyTest.kt`
-- Test: `app/src/test/java/com/labix/NfcPlaybackTimerTest.kt`
+- Test: `app/src/test/java/com/labix/NfcStopTimerTest.kt`
+- Test: `app/src/test/java/com/labix/NfcTriggerRequestGateTest.kt`
 
 **Interfaces:**
 - Produces `NfcTriggerPolicy.decide(isRegistered, folderPlayable, wakeAlarmRinging, sameFolderAlreadyPlaying): NfcTriggerDecision` with explicit `IGNORE`, `NO_PLAYABLE_TRACKS`, `START`, and `CONTINUE` outcomes.
 - Adds service action `NaviromPlaybackService.ACTION_NFC_TRIGGER` and a private result action containing status plus display-ready folder/sticker fields; use a package-scoped broadcast so only the app receives it.
 - Adds `AudioPlayerController.startNfcFolderSession(tracks: List<NaviromTrack>)` and `AudioPlayerController.startNfcStopTimer(durationMinutes: Int = 30)`; timer expiry pauses only if the same NFC session remains active.
+- Adds `NfcTriggerRequestGate.issue(uid)` and one-use `consume(token, uid)` so the exported media service rejects forged NFC action intents.
 - Service-owned orchestration loads `navirom_prefs` options through `SleepTimerOptionsPreferences`, resolves tracks/folder once, logs every valid registered tap, starts playback/timer, applies only the saved radio actions, and requests lock only after the greeting duration. It must not call `SleepTimerCompletion`.
 
-- [ ] **Step 1: Write failing tests** for unknown UID, unusable folder, ringing alarm, valid folder, and same-folder already-playing decisions; test that restarting NFC timer cancels prior countdown and that expiry pauses only the matching active NFC session.
-- [ ] **Step 2: Run** focused tests; expect missing policy and timer behavior.
-- [ ] **Step 3: Implement** the pure decision policy and add NFC-session state/timer separate from the general sleep-expiry completion path. A new valid trigger cancels/replaces any current manual/night sleep timer; a 30-minute NFC expiry does not execute saved actions or start another queue.
-- [ ] **Step 4: Add the service orchestration**: promote to foreground before media playback, look up the registered UID, fetch local tracks once on IO, resolve the sticker folder via `SleepFolderSelection`, log with current timestamp and label/path snapshot, then start playback/timer or continue an already-playing same-folder session without reshuffling. Apply the saved Bluetooth/Wi-Fi/mobile-data/location actions. Ignore `playRandomFromFolder` and `randomFolderPath` from saved options. Do not apply actions or timer when the folder is unusable.
-- [ ] **Step 5: Handle lock and life cycle**: wait until the 3000 ms greeting interval completes before `lockNow()` when enabled; ensure service-owned work is not cancelled when `NfcTriggerActivity` finishes. If alarm is currently ringing, return ignored without changing playback.
-- [ ] **Step 6: Run** focused tests and `sh ./gradlew testDebugUnitTest`; expected PASS.
-- [ ] **Step 7: Commit** as `feat: orchestrate NFC bedtime playback`.
+- [x] **Step 1: Write failing policy/timer/token tests** for unknown tag, unusable folder, ringing alarm, start/continue, timer restart/stop expiry, and valid/invalid/reused one-use tokens.
+- [x] **Step 2: Run** focused tests; observed missing policy, timer and request-gate APIs.
+- [x] **Step 3: Implement** the pure decision policy, dedicated NFC session timer and one-use request gate separate from general sleep expiry. A new tap cancels/replaces any manual/night sleep timer; expiry only pauses the NFC session.
+- [x] **Step 4: Add service orchestration**: resolve the registered sticker's folder once, log the tap, start/continue transient playback, start the timer, and apply saved radio actions without invoking general timer completion.
+- [x] **Step 5: Handle lock and lifecycle** with service-owned work and Device Admin after the greeting delay; ignore while wake alarm is ringing.
+- [x] **Step 6: Run** focused tests and full unit suite; all pass.
+- [x] **Step 7: Commit** as `feat: orchestrate NFC bedtime playback` (plus same-folder timer follow-up).
 
 ### Task 4: NFC dispatch, greeting activity, and sticker management UI
 
@@ -120,14 +124,14 @@
 - ViewModel exposes sticker rows and `addNfcSticker(uid, folderId, folderPath, label)`, `updateNfcSticker(...)`, `deleteNfcSticker(uid)`, and a `showNfcStickers`/navigation state.
 - Registration screen uses `NfcAdapter.enableReaderMode` while visible; it selects a discovered folder before scanning, detects duplicate UID and existing NDEF records, and never writes to a tag.
 
-- [ ] **Step 1: Add failing string tests** asserting new NFC setup, warning, empty, duplicate, greeting fallback, and sleep-stat labels exist in English, Albanian and German.
-- [ ] **Step 2: Run** `sh ./gradlew testDebugUnitTest --tests com.labix.NfcStringsTest`; expect missing keys.
-- [ ] **Step 3: Add manifest support**: NFC permission, optional `uses-feature`, and intent filters for tag/technology dispatch with explicit NFC tech-list metadata. Declare a translucent, no-history, excluded-from-recents `NfcTriggerActivity` with dispatch export status constrained to system NFC dispatch; verify Android's exported-activity requirements at build time.
-- [ ] **Step 4: Implement greeting activity** using Compose, existing `greeting_night`, `profile_default_name`, `user_custom_name`, and `app_language`; register for the service result before starting service, render only the greeting and result, swallow back during the three-second display, then finish. Unknown/unregistered tags finish silently.
-- [ ] **Step 5: Implement sticker management** under the Folders tab: list label/folder/last-triggered time; add flow choose folder → reader-mode hold-to-scan; change folder, rename, delete; empty/no-NFC-device states; duplicate UID resolution; warn if NDEF data can route dispatch elsewhere and recommend blank/unformatted tags.
-- [ ] **Step 6: Add all user-visible strings** in the three language maps and verify fallback to `profile_default_name` when the custom name is blank.
-- [ ] **Step 7: Run** focused strings tests, all JVM tests and `sh ./gradlew :app:assembleDebug`; verify no-NFC hardware is not excluded by the merged manifest.
-- [ ] **Step 8: Commit** as `feat: add NFC sticker setup and greeting`.
+- [x] **Step 1: Add failing string tests** asserting NFC setup, warning, empty, duplicate, greeting and sleep-stat labels exist in English, Albanian and German.
+- [x] **Step 2: Run** focused string test; observed missing keys before adding translations.
+- [x] **Step 3: Add manifest support**: NFC permission, optional hardware feature, NFC technology dispatch, and translucent no-history trigger activity; verify the merged manifest.
+- [x] **Step 4: Implement greeting activity** with existing greeting/name/language settings, service-result receiver, three-second fade, back suppression, and silent unknown-tag exit.
+- [x] **Step 5: Implement sticker management** under Folders: list, register, reassign, rename, remove, duplicate handling, no-NFC state, and NDEF warning.
+- [x] **Step 6: Add all strings** in English, Albanian and German; preserve the profile-name fallback.
+- [x] **Step 7: Run** focused strings tests, full JVM suite, debug assemble and Android-test compile; merged manifest keeps NFC optional.
+- [x] **Step 8: Commit** as `feat: add NFC sticker setup and greeting`.
 
 ### Task 5: Week/month sleep history UI
 
@@ -143,13 +147,13 @@
 - ViewModel exposes `sleepEvents: StateFlow<List<SleepTriggerEventEntity>>` and `clearSleepLog()`.
 - `SleepHistorySection` receives `SleepPeriodStats`, current Week/Month mode, period navigation callbacks, and clear-log callback.
 
-- [ ] **Step 1: Write failing tests** for period navigation bounds and time formatting, including empty history and missing-night display as `—`.
-- [ ] **Step 2: Run** focused tests and confirm failure.
-- [ ] **Step 3: Wire** sleep event observation from the sleep database into the ViewModel; compute current and adjacent calendar Week (Monday–Sunday) or Month summaries with the pure Task 2 aggregator.
-- [ ] **Step 4: Implement** a Sleep section above listening sections, Week/Month toggle, previous/next navigation, night-by-night rows, average below, monthly earliest/latest values, and clear confirmation dialog.
-- [ ] **Step 5: Add localized labels** for the entire section in English, Albanian and German.
-- [ ] **Step 6: Run** tests and assemble debug APK.
-- [ ] **Step 7: Commit** as `feat: show weekly and monthly sleep history`.
+- [x] **Step 1: Write failing tests** for week/month navigation across calendar boundaries.
+- [x] **Step 2: Run** focused tests; observed missing API before implementation.
+- [x] **Step 3: Wire** sleep event observation and compute current/adjacent Week or Month summaries with the pure aggregator.
+- [x] **Step 4: Implement** Sleep section, Week/Month toggle, navigation, night rows, averages, monthly range times, and clear confirmation.
+- [x] **Step 5: Add localized labels** in English, Albanian and German.
+- [x] **Step 6: Run** focused/full tests and assemble debug APK.
+- [x] **Step 7: Commit** as `feat: show weekly and monthly sleep history`.
 
 ### Task 6: Device verification, data-safety checks, and release version
 
@@ -157,10 +161,10 @@
 - Modify: `gradle/libs.versions.toml`
 - Verify: manifest, backup rules, NFC setup/trigger, playback and stats.
 
-- [ ] **Step 1: Bump** versionCode to 81 and versionName to 1.65.16.
-- [ ] **Step 2: Run full checks**: `sh ./gradlew testDebugUnitTest` and `sh ./gradlew :app:assembleDebug`; capture output and fix failures before proceeding.
-- [ ] **Step 3: Verify backup configuration** by inspecting merged backup resources/manifest and confirm `navirom_sleep.db` is excluded from cloud backup and device transfer while `navirom_music.db` remains included under prior policy.
+- [x] **Step 1: Bump** versionCode to 81 and versionName to 1.65.16.
+- [x] **Step 2: Run full checks**: `sh ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:compileDebugAndroidTestKotlin --rerun-tasks --no-build-cache`; all passed.
+- [x] **Step 3: Verify backup configuration** in packaged XML; `navirom_sleep.db` and WAL/SHM are excluded from cloud backup and device transfer while `navirom_music.db` remains unaffected.
 - [ ] **Step 4: Install/update on a physical NFC Android device**; register a blank tag and test app-open/app-closed trigger, unknown tag, NDEF warning, folder missing/empty, all three greeting languages, saved radio actions, lock after greeting, and 30-minute timer restart/stop-only behavior (use a test-duration override in debug or a controlled clock rather than waiting 30 minutes).
 - [ ] **Step 5: Confirm upgrade from v80** preserves playlists, favorites, playback history, cached tracks and the existing database; confirm NFC sleep DB is not restored through Android backup/device transfer.
-- [ ] **Step 6: Exercise Week/Month UI** with no events, one event, repeated taps, midnight crossing, and navigation across month/year boundaries.
+- [ ] **Step 6: Exercise Week/Month UI** on a device with empty/one/repeated taps, midnight crossing, and month/year navigation; pure aggregation/navigation tests pass, visual device check remains pending.
 - [ ] **Step 7: Commit** as `chore: release NFC bedtime trigger 1.65.16`.

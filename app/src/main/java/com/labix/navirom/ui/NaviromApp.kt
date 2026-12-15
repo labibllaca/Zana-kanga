@@ -891,8 +891,8 @@ fun TabContent(
                             viewModel.saveNfcSticker(uid, folder.id, folder.path, label)
                         },
                         onDelete = viewModel::deleteNfcSticker,
-                        onUpdate = { uid, label, folder ->
-                            viewModel.updateNfcSticker(uid, label, folder.id, folder.path)
+                        onUpdate = { uid, label, folderId, folderPath ->
+                            viewModel.updateNfcSticker(uid, label, folderId, folderPath)
                         },
                         onScanFolders = viewModel::scanLocalAudio,
                         onBack = viewModel::closeNfcStickers

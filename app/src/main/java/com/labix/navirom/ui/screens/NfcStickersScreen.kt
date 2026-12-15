@@ -40,7 +40,7 @@ fun NfcStickersScreen(
     appLanguage: AppLanguage,
     onSave: (uid: String, folder: LocalMusicFolder, label: String) -> Unit,
     onDelete: (String) -> Unit,
-    onUpdate: (uid: String, label: String, folder: LocalMusicFolder) -> Unit,
+    onUpdate: (uid: String, label: String, folderId: String, folderPath: String) -> Unit,
     onScanFolders: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -308,7 +308,13 @@ fun NfcStickersScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    selectedFolder?.let { onUpdate(sticker.uid, stickerName.ifBlank { it.name }, it) }
+                    val choice = NfcStickerEditSelection.resolve(
+                        selectedFolder,
+                        sticker.folderId,
+                        sticker.folderPath
+                    )
+                    val folderName = selectedFolder?.name ?: sticker.label
+                    onUpdate(sticker.uid, stickerName.ifBlank { folderName }, choice.folderId, choice.folderPath)
                     editing = null
                     selectedFolder = null
                 }) { Text(str("nfc_sticker_save")) }

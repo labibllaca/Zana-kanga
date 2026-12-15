@@ -37,6 +37,7 @@ import androidx.core.content.ContextCompat
 import com.labix.navirom.data.local.NaviromSleepDatabase
 import com.labix.navirom.data.nfc.NfcTagUid
 import com.labix.navirom.player.NaviromPlaybackService
+import com.labix.navirom.player.NfcTriggerRequestGate
 import com.labix.navirom.ui.AppLanguage
 import com.labix.navirom.ui.NaviromStrings
 import com.labix.ui.theme.MyApplicationTheme
@@ -153,6 +154,7 @@ class NfcTriggerActivity : ComponentActivity() {
             val serviceIntent = Intent(this@NfcTriggerActivity, NaviromPlaybackService::class.java)
                 .setAction(NaviromPlaybackService.ACTION_NFC_TRIGGER)
                 .putExtra(NaviromPlaybackService.EXTRA_NFC_STICKER_UID, uid)
+                .putExtra(NaviromPlaybackService.EXTRA_NFC_REQUEST_TOKEN, NfcTriggerRequestGate.issue(uid))
             try {
                 ContextCompat.startForegroundService(this@NfcTriggerActivity, serviceIntent)
             } catch (_: Exception) {

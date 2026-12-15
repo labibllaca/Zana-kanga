@@ -33,6 +33,7 @@ import com.labix.navirom.data.local.NaviromDatabase
 import com.labix.navirom.data.local.NaviromSleepDatabase
 import com.labix.navirom.data.local.SleepTimerOptionsPreferences
 import com.labix.navirom.data.local.SleepTriggerEventEntity
+import com.labix.navirom.player.NfcTriggerRequestGate
 import com.labix.navirom.data.model.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.firstOrNull
@@ -79,6 +80,7 @@ class NaviromPlaybackService : MediaBrowserService() {
         const val ACTION_NFC_TRIGGER = "com.labix.navirom.ACTION_NFC_TRIGGER"
         const val ACTION_NFC_STATUS = "com.labix.navirom.ACTION_NFC_STATUS"
         const val EXTRA_NFC_STICKER_UID = "extra_nfc_sticker_uid"
+        const val EXTRA_NFC_REQUEST_TOKEN = "extra_nfc_request_token"
         const val EXTRA_NFC_STATUS = "extra_nfc_status"
         const val NFC_STATUS_ACCEPTED = "accepted"
         const val NFC_STATUS_STARTED = "started"
@@ -726,10 +728,16 @@ class NaviromPlaybackService : MediaBrowserService() {
                 player.startWakeAlarm(preferences.loadSnapshot())
             }
             ACTION_NFC_TRIGGER -> {
+                val stickerUid = intent.getStringExtra(EXTRA_NFC_STICKER_UID)
+                if (!NfcTriggerRequestGate.consume(
+                        intent.getStringExtra(EXTRA_NFC_REQUEST_TOKEN),
+                        stickerUid
+                    )
+                ) {
+                    return START_NOT_STICKY
+                }
                 startForegroundForPlayback("Bedtime")
-                runNfcTrigger(
-                    stickerUid = intent.getStringExtra(EXTRA_NFC_STICKER_UID)
-                )
+                runNfcTrigger(stickerUid = stickerUid)
             }
             ACTION_ALARM_STOP -> player.stopWakeAlarm()
             ACTION_PLAY -> player.resume()
