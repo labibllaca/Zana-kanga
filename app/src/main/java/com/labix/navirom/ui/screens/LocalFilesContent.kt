@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.outlined.FolderOff
+import androidx.compose.material.icons.outlined.Nfc
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,6 +64,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -141,6 +143,7 @@ fun LocalFilesContent(
     onDownloadTrack: (NaviromTrack) -> Unit,
     onPlayNext: (NaviromTrack) -> Unit,
     onAddToQueue: (NaviromTrack) -> Unit,
+    onOpenNfcStickers: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     fun str(key: String): String = NaviromStrings.get(key, appLanguage)
@@ -258,6 +261,23 @@ fun LocalFilesContent(
                     },
                     testTag = "local_subtab_${tab.name.lowercase()}"
                 )
+            }
+        }
+
+        if (subTab == LocalFilesSubTab.FOLDERS) {
+            OutlinedButton(
+                onClick = onOpenNfcStickers,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .testTag("open_nfc_stickers")
+            ) {
+                Icon(Icons.Outlined.Nfc, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.Start) {
+                    Text(str("nfc_stickers_title"))
+                    Text(str("nfc_stickers_row_hint"), style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
 

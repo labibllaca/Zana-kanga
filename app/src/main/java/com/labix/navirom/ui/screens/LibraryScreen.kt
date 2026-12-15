@@ -165,6 +165,7 @@ fun LibraryScreen(
     onGoToSettings: () -> Unit = {},
     onScanNetwork: () -> Unit = {},
     onOpenSidebar: () -> Unit = {},
+    onOpenNfcStickers: () -> Unit = {},
     selectedArtistId: String? = null,
     currentArtist: NaviromArtist? = null,
     currentArtistAlbums: List<NaviromAlbum> = emptyList(),
@@ -1066,7 +1067,8 @@ fun LibraryScreen(
                         onToggleFavorite = onToggleFavorite,
                         onDownloadTrack = onDownloadTrack,
                         onPlayNext = onPlayNext,
-                        onAddToQueue = onAddToQueue
+                        onAddToQueue = onAddToQueue,
+                        onOpenNfcStickers = onOpenNfcStickers
                     )
                 }
                 LibrarySubTab.RECENT -> {
@@ -2213,4 +2215,3 @@ internal fun SelectionActionBar(
         }
     }
 }
-

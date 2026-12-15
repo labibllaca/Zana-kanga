@@ -80,6 +80,7 @@ class NaviromPlaybackService : MediaBrowserService() {
         const val ACTION_NFC_TRIGGER = "com.labix.navirom.ACTION_NFC_TRIGGER"
         const val ACTION_NFC_STATUS = "com.labix.navirom.ACTION_NFC_STATUS"
         const val EXTRA_NFC_STICKER_UID = "extra_nfc_sticker_uid"
+        const val EXTRA_NFC_COMMAND_FOLDER_PATH = "extra_nfc_command_folder_path"
         const val EXTRA_NFC_REQUEST_TOKEN = "extra_nfc_request_token"
         const val EXTRA_NFC_STATUS = "extra_nfc_status"
         const val NFC_STATUS_ACCEPTED = "accepted"
@@ -737,7 +738,10 @@ class NaviromPlaybackService : MediaBrowserService() {
                     return START_NOT_STICKY
                 }
                 startForegroundForPlayback("Bedtime")
-                runNfcTrigger(stickerUid = stickerUid)
+                runNfcTrigger(
+                    stickerUid = stickerUid,
+                    commandFolderPath = intent.getStringExtra(EXTRA_NFC_COMMAND_FOLDER_PATH)
+                )
             }
             ACTION_ALARM_STOP -> player.stopWakeAlarm()
             ACTION_PLAY -> player.resume()
@@ -833,13 +837,14 @@ class NaviromPlaybackService : MediaBrowserService() {
      * starts/continues playback with its own 30-minute stop timer, then applies the saved
      * shutdown actions. All of it survives the short-lived greeting activity.
      */
-    private fun runNfcTrigger(stickerUid: String?) {
+    private fun runNfcTrigger(stickerUid: String?, commandFolderPath: String?) {
         nfcLockJob?.cancel()
         serviceScope.launch {
             val player = getOrInitPlayerController()
             val db = NaviromSleepDatabase.getDatabase(this@NaviromPlaybackService)
             val sticker = stickerUid?.let { db.nfcStickerDao().findByUid(it) }
-            if (sticker == null) {
+            val target = NfcTriggerTargetResolver.resolve(commandFolderPath, sticker)
+            if (target == null) {
                 notifyNfcStatus(NFC_STATUS_IGNORED)
                 return@launch
             }
@@ -850,13 +855,13 @@ class NaviromPlaybackService : MediaBrowserService() {
             notifyNfcStatus(NFC_STATUS_ACCEPTED)
 
             val tappedAt = System.currentTimeMillis()
-            val resolvedFolder = sticker.folderPath
+            val resolvedFolder = target.folderPath
             val playbackPrefs = getSharedPreferences("navirom_prefs", Context.MODE_PRIVATE)
             val disabledFolderIds = playbackPrefs.getStringSet("disabled_local_folder_ids", emptySet()).orEmpty()
             val queue = try {
                 val repository = LocalAudioRepository(this@NaviromPlaybackService)
                 val folders = repository.groupTracksIntoFolders(repository.getLocalAudioTracks())
-                if (sticker.folderId in disabledFolderIds) emptyList()
+                if (resolvedFolder in disabledFolderIds) emptyList()
                 else SleepFolderSelection.shuffledQueue(folders, resolvedFolder)
             } catch (_: Exception) {
                 emptyList()
@@ -876,12 +881,12 @@ class NaviromPlaybackService : MediaBrowserService() {
             db.sleepTriggerEventDao().insert(
                 SleepTriggerEventEntity(
                     tappedAt = tappedAt,
-                    stickerUid = sticker.uid,
-                    stickerLabel = sticker.label,
+                    stickerUid = stickerUid ?: sticker?.uid.orEmpty(),
+                    stickerLabel = target.label,
                     folderPath = resolvedFolder
                 )
             )
-            db.nfcStickerDao().markTriggered(sticker.uid, tappedAt)
+            sticker?.let { db.nfcStickerDao().markTriggered(it.uid, tappedAt) }
 
             if (decision == NfcTriggerDecision.NO_PLAYABLE_TRACKS) {
                 notifyNfcStatus(NFC_STATUS_NO_TRACKS)

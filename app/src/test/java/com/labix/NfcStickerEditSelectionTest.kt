@@ -30,4 +30,25 @@ class NfcStickerEditSelectionTest {
         assertEquals("/music/new", choice.folderId)
         assertEquals("/music/new", choice.folderPath)
     }
+
+    @Test
+    fun `folder change requires rewriting the sticker command`() {
+        val choice = NfcStickerEditSelection.resolve(
+            selectedFolder = LocalMusicFolder(
+                id = "/music/new", name = "New", path = "/music/new", displayPath = "Music/New",
+                trackCount = 1, totalDurationSeconds = 0, tracks = emptyList()
+            ),
+            existingFolderId = "/music/old",
+            existingFolderPath = "/music/old"
+        )
+
+        assertEquals(true, NfcStickerEditSelection.requiresTagRewrite("/music/old", choice))
+        assertEquals(false, NfcStickerEditSelection.requiresTagRewrite("/music/new", choice))
+    }
+
+    @Test
+    fun `rewrite must use the same registered sticker`() {
+        assertEquals(true, NfcStickerEditSelection.isExpectedTag("a1b2", "a1b2"))
+        assertEquals(false, NfcStickerEditSelection.isExpectedTag("a1b2", "c3d4"))
+    }
 }

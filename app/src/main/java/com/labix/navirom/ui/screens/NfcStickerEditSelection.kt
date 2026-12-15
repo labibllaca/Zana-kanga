@@ -12,4 +12,9 @@ object NfcStickerEditSelection {
     ): NfcStickerFolderChoice = selectedFolder?.let {
         NfcStickerFolderChoice(it.id, it.path)
     } ?: NfcStickerFolderChoice(existingFolderId, existingFolderPath)
+
+    fun requiresTagRewrite(existingFolderPath: String, choice: NfcStickerFolderChoice): Boolean =
+        existingFolderPath != choice.folderPath
+
+    fun isExpectedTag(expectedUid: String, scannedUid: String): Boolean = expectedUid == scannedUid
 }

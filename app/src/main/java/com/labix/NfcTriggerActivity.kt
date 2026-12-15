@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.nfc.NfcAdapter
 import android.nfc.Tag
+import android.nfc.tech.Ndef
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -34,7 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.labix.navirom.data.local.NaviromSleepDatabase
+import com.labix.navirom.data.nfc.NfcStickerCommand
+import com.labix.navirom.data.nfc.NfcStickerCommandCodec
 import com.labix.navirom.data.nfc.NfcTagUid
 import com.labix.navirom.player.NaviromPlaybackService
 import com.labix.navirom.player.NfcTriggerRequestGate
@@ -42,7 +44,9 @@ import com.labix.navirom.ui.AppLanguage
 import com.labix.navirom.ui.NaviromStrings
 import com.labix.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.lifecycleScope
 
 class NfcTriggerActivity : ComponentActivity() {
@@ -142,23 +146,45 @@ class NfcTriggerActivity : ComponentActivity() {
         handledUid = uid
 
         lifecycleScope.launch {
-            val sticker = try {
-                NaviromSleepDatabase.getDatabase(applicationContext).nfcStickerDao().findByUid(uid)
-            } catch (_: Exception) {
-                null
-            }
-            if (sticker == null) {
-                finish()
-                return@launch
-            }
+            val command = withContext(Dispatchers.IO) { readNaviromCommand(tag) }
             val serviceIntent = Intent(this@NfcTriggerActivity, NaviromPlaybackService::class.java)
                 .setAction(NaviromPlaybackService.ACTION_NFC_TRIGGER)
                 .putExtra(NaviromPlaybackService.EXTRA_NFC_STICKER_UID, uid)
+                .putExtra(NaviromPlaybackService.EXTRA_NFC_COMMAND_FOLDER_PATH, command?.folderPath)
                 .putExtra(NaviromPlaybackService.EXTRA_NFC_REQUEST_TOKEN, NfcTriggerRequestGate.issue(uid))
             try {
                 ContextCompat.startForegroundService(this@NfcTriggerActivity, serviceIntent)
             } catch (_: Exception) {
                 finish()
+            }
+        }
+    }
+
+    private fun readNaviromCommand(tag: Tag): NfcStickerCommand? {
+        val ndef = try {
+            Ndef.get(tag)
+        } catch (_: Exception) {
+            null
+        } ?: return null
+
+        return try {
+            ndef.connect()
+            ndef.ndefMessage?.records?.firstNotNullOfOrNull { record ->
+                if (record.tnf == android.nfc.NdefRecord.TNF_MIME_MEDIA &&
+                    record.type.toString(Charsets.US_ASCII) == NfcStickerCommandCodec.MIME_TYPE
+                ) {
+                    NfcStickerCommandCodec.decode(NfcStickerCommandCodec.MIME_TYPE, record.payload)
+                } else {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            try {
+                ndef.close()
+            } catch (_: Exception) {
+                // Ignore close errors; a read failure already falls back to UID registration.
             }
         }
     }

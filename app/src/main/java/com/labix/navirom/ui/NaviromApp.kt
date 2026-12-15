@@ -760,7 +760,22 @@ fun TabContent(
         label = "MainTabTransition"
     ) { activeTab ->
         ResponsiveContentFrame(widthClass) {
-        when (activeTab) {
+        if (showNfcStickers) {
+            NfcStickersScreen(
+                stickers = nfcStickers,
+                folders = allDiscoveredLocalFolders,
+                appLanguage = appLanguage,
+                onSave = { uid, folder, label ->
+                    viewModel.saveNfcSticker(uid, folder.id, folder.path, label)
+                },
+                onDelete = viewModel::deleteNfcSticker,
+                onUpdate = { uid, label, folderId, folderPath ->
+                    viewModel.updateNfcSticker(uid, label, folderId, folderPath)
+                },
+                onScanFolders = viewModel::scanLocalAudio,
+                onBack = viewModel::closeNfcStickers
+            )
+        } else when (activeTab) {
             NaviromTab.LIBRARY -> {
                     LibraryScreen(
                         subTab = librarySubTab,
@@ -827,7 +842,8 @@ fun TabContent(
                         onSelectAllLocalFolders = { viewModel.selectAllLocalFolders() },
                         onDeselectAllLocalFolders = { viewModel.deselectAllLocalFolders() },
                         isScanningLocalAudio = isScanningLocalAudio,
-                        onScanLocalAudio = { viewModel.scanLocalAudio() }
+                        onScanLocalAudio = { viewModel.scanLocalAudio() },
+                        onOpenNfcStickers = viewModel::openNfcStickers
                     )
             }
             NaviromTab.PLAYLISTS -> {
@@ -882,23 +898,7 @@ fun TabContent(
                     )
             }
             NaviromTab.FOLDERS -> {
-                if (showNfcStickers) {
-                    NfcStickersScreen(
-                        stickers = nfcStickers,
-                        folders = allDiscoveredLocalFolders,
-                        appLanguage = appLanguage,
-                        onSave = { uid, folder, label ->
-                            viewModel.saveNfcSticker(uid, folder.id, folder.path, label)
-                        },
-                        onDelete = viewModel::deleteNfcSticker,
-                        onUpdate = { uid, label, folderId, folderPath ->
-                            viewModel.updateNfcSticker(uid, label, folderId, folderPath)
-                        },
-                        onScanFolders = viewModel::scanLocalAudio,
-                        onBack = viewModel::closeNfcStickers
-                    )
-                } else {
-                    MusicFoldersScreen(
+                MusicFoldersScreen(
                         currentFolderPath = currentMusicFolderPath,
                         allLocalTracks = localTracks,
                         allDiscoveredFolders = allDiscoveredLocalFolders,
@@ -918,7 +918,6 @@ fun TabContent(
                         favoriteIds = favoriteIds.toSet(),
                         onOpenNfcStickers = viewModel::openNfcStickers
                     )
-                }
             }
             NaviromTab.SETTINGS -> {
                     ServerSettingsScreen(
