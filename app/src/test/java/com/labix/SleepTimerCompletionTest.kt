@@ -46,4 +46,69 @@ class SleepTimerCompletionTest {
 
         assertEquals(listOf("snapshot", "pause", "clear", "actions"), events)
     }
+
+    @Test
+    fun randomPlaybackReplacesPauseAndLockRunsLast() = runTest {
+        val events = mutableListOf<String>()
+        val selectedOptions = SleepTimerOptions(playRandomFromFolder = true, lockScreen = true)
+
+        SleepTimerCompletion.run(
+            options = selectedOptions,
+            pausePlayback = { events += "pause" },
+            clearTimer = { events += "clear" },
+            executeActions = { events += "actions" },
+            startRandomFolderPlayback = { events += "random"; true },
+            lockScreen = { events += "lock"; true },
+            onExpirySnapshot = { events += "snapshot" }
+        )
+
+        assertEquals(listOf("snapshot", "random", "clear", "actions", "lock"), events)
+    }
+
+    @Test
+    fun pausedFallbackStillRunsActions() = runTest {
+        val events = mutableListOf<String>()
+
+        SleepTimerCompletion.run(
+            options = SleepTimerOptions(playRandomFromFolder = true),
+            pausePlayback = { events += "pause" },
+            clearTimer = { events += "clear" },
+            executeActions = { events += "actions" },
+            startRandomFolderPlayback = { false }
+        )
+
+        assertEquals(listOf("pause", "clear", "actions"), events)
+    }
+
+    @Test
+    fun randomPlaybackFailureStillPausesAndRunsActions() = runTest {
+        val events = mutableListOf<String>()
+
+        SleepTimerCompletion.run(
+            options = SleepTimerOptions(playRandomFromFolder = true),
+            pausePlayback = { events += "pause" },
+            clearTimer = { events += "clear" },
+            executeActions = { events += "actions" },
+            startRandomFolderPlayback = { error("folder scan failed") },
+            onExpirySnapshot = { events += "snapshot" }
+        )
+
+        assertEquals(listOf("snapshot", "pause", "clear", "actions"), events)
+    }
+
+    @Test
+    fun actionFailureDoesNotPreventLock() = runTest {
+        val events = mutableListOf<String>()
+
+        SleepTimerCompletion.run(
+            options = SleepTimerOptions(disableWifi = true, lockScreen = true),
+            pausePlayback = { events += "pause" },
+            clearTimer = { events += "clear" },
+            executeActions = { error("shutdown failed") },
+            lockScreen = { events += "lock"; true },
+            onExpirySnapshot = { events += "snapshot" }
+        )
+
+        assertEquals(listOf("snapshot", "pause", "clear", "lock"), events)
+    }
 }
