@@ -72,6 +72,7 @@ fun MusicFoldersScreen(
     onAddToQueue: (NaviromTrack) -> Unit,
     onToggleFavorite: (NaviromTrack) -> Unit,
     favoriteIds: Set<String> = emptySet(),
+    onOpenNfcStickers: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val haptics = rememberNaviromHaptics()
@@ -139,6 +140,21 @@ fun MusicFoldersScreen(
             contentPadding = PaddingValues(bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (onOpenNfcStickers != null) {
+                item(key = "nfc_stickers_entry") {
+                    OutlinedButton(
+                        onClick = onOpenNfcStickers,
+                        modifier = Modifier.fillMaxWidth().testTag("open_nfc_stickers")
+                    ) {
+                        Icon(Icons.Outlined.Nfc, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Column(horizontalAlignment = Alignment.Start) {
+                            Text(str("nfc_stickers_title"))
+                            Text(str("nfc_stickers_row_hint"), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
             // Header: Title & Action Controls
             item(key = "header") {
                 Column(

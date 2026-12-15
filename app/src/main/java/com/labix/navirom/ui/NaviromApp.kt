@@ -151,6 +151,8 @@ fun NaviromApp(
     val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
     val localFolders by viewModel.localFolders.collectAsStateWithLifecycle()
     val allDiscoveredLocalFolders by viewModel.allDiscoveredLocalFolders.collectAsStateWithLifecycle()
+    val nfcStickers by viewModel.nfcStickers.collectAsStateWithLifecycle()
+    val showNfcStickers by viewModel.showNfcStickers.collectAsStateWithLifecycle()
     val disabledLocalFolderIds by viewModel.disabledLocalFolderIds.collectAsStateWithLifecycle()
     val isScanningLocalAudio by viewModel.isScanningLocalAudio.collectAsStateWithLifecycle()
     val currentMusicFolderPath by viewModel.currentMusicFolderPath.collectAsStateWithLifecycle()
@@ -736,6 +738,8 @@ fun TabContent(
     val localFolders by viewModel.localFolders.collectAsStateWithLifecycle()
     val disabledLocalFolderIds by viewModel.disabledLocalFolderIds.collectAsStateWithLifecycle()
     val allDiscoveredLocalFolders by viewModel.allDiscoveredLocalFolders.collectAsStateWithLifecycle()
+    val nfcStickers by viewModel.nfcStickers.collectAsStateWithLifecycle()
+    val showNfcStickers by viewModel.showNfcStickers.collectAsStateWithLifecycle()
     val isScanningLocalAudio by viewModel.isScanningLocalAudio.collectAsStateWithLifecycle()
     val currentMusicFolderPath by viewModel.currentMusicFolderPath.collectAsStateWithLifecycle()
 
@@ -875,25 +879,43 @@ fun TabContent(
                     )
             }
             NaviromTab.FOLDERS -> {
-                MusicFoldersScreen(
-                    currentFolderPath = currentMusicFolderPath,
-                    allLocalTracks = localTracks,
-                    allDiscoveredFolders = allDiscoveredLocalFolders,
-                    isScanning = isScanningLocalAudio,
-                    playbackState = playbackState,
-                    appLanguage = appLanguage,
-                    onNavigateToFolder = { viewModel.navigateToMusicFolder(it) },
-                    onNavigateUp = { viewModel.navigateUpMusicFolder() },
-                    onRescanStorage = { viewModel.scanLocalAudio() },
-                    onPlayTrack = { track, list -> viewModel.playTrack(track, list) },
-                    onPlayFolder = { path, shuffle -> viewModel.playFolder(path, shuffle) },
-                    onPlayFolderNext = { viewModel.playFolderNext(it) },
-                    onAddFolderToQueue = { viewModel.addFolderToQueue(it) },
-                    onPlayNext = { viewModel.playNext(it) },
-                    onAddToQueue = { viewModel.addToQueue(it) },
-                    onToggleFavorite = { track -> viewModel.toggleFavorite(track.id) },
-                    favoriteIds = favoriteIds.toSet()
-                )
+                if (showNfcStickers) {
+                    NfcStickersScreen(
+                        stickers = nfcStickers,
+                        folders = allDiscoveredLocalFolders,
+                        appLanguage = appLanguage,
+                        onSave = { uid, folder, label ->
+                            viewModel.saveNfcSticker(uid, folder.id, folder.path, label)
+                        },
+                        onDelete = viewModel::deleteNfcSticker,
+                        onUpdate = { uid, label, folder ->
+                            viewModel.updateNfcSticker(uid, label, folder.id, folder.path)
+                        },
+                        onScanFolders = viewModel::scanLocalAudio,
+                        onBack = viewModel::closeNfcStickers
+                    )
+                } else {
+                    MusicFoldersScreen(
+                        currentFolderPath = currentMusicFolderPath,
+                        allLocalTracks = localTracks,
+                        allDiscoveredFolders = allDiscoveredLocalFolders,
+                        isScanning = isScanningLocalAudio,
+                        playbackState = playbackState,
+                        appLanguage = appLanguage,
+                        onNavigateToFolder = { viewModel.navigateToMusicFolder(it) },
+                        onNavigateUp = { viewModel.navigateUpMusicFolder() },
+                        onRescanStorage = { viewModel.scanLocalAudio() },
+                        onPlayTrack = { track, list -> viewModel.playTrack(track, list) },
+                        onPlayFolder = { path, shuffle -> viewModel.playFolder(path, shuffle) },
+                        onPlayFolderNext = { viewModel.playFolderNext(it) },
+                        onAddFolderToQueue = { viewModel.addFolderToQueue(it) },
+                        onPlayNext = { viewModel.playNext(it) },
+                        onAddToQueue = { viewModel.addToQueue(it) },
+                        onToggleFavorite = { track -> viewModel.toggleFavorite(track.id) },
+                        favoriteIds = favoriteIds.toSet(),
+                        onOpenNfcStickers = viewModel::openNfcStickers
+                    )
+                }
             }
             NaviromTab.SETTINGS -> {
                     ServerSettingsScreen(

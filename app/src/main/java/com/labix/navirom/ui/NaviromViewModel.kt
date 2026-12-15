@@ -99,6 +99,46 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
     private val prefs = application.getSharedPreferences("navirom_prefs", Context.MODE_PRIVATE)
 
     private val db = NaviromDatabase.getDatabase(application)
+    private val sleepDb = NaviromSleepDatabase.getDatabase(application)
+    val nfcStickers: StateFlow<List<NfcStickerEntity>> = sleepDb.nfcStickerDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _showNfcStickers = MutableStateFlow(false)
+    val showNfcStickers: StateFlow<Boolean> = _showNfcStickers.asStateFlow()
+
+    fun openNfcStickers() {
+        _showNfcStickers.value = true
+    }
+
+    fun closeNfcStickers() {
+        _showNfcStickers.value = false
+    }
+
+    fun saveNfcSticker(uid: String, folderId: String, folderPath: String, label: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val dao = sleepDb.nfcStickerDao()
+            val existing = dao.findByUid(uid)
+            dao.upsert(
+                NfcStickerEntity(
+                    uid = uid,
+                    label = label.ifBlank { folderPath.substringAfterLast('/').ifBlank { folderPath } },
+                    folderId = folderId,
+                    folderPath = folderPath,
+                    createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+                    lastTriggeredAt = existing?.lastTriggeredAt
+                )
+            )
+        }
+    }
+
+    fun deleteNfcSticker(uid: String) {
+        viewModelScope.launch(Dispatchers.IO) { sleepDb.nfcStickerDao().delete(uid) }
+    }
+
+    fun updateNfcSticker(uid: String, label: String, folderId: String, folderPath: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            sleepDb.nfcStickerDao().update(uid, label, folderId, folderPath)
+        }
+    }
     private val cachedTrackDao = db.cachedTrackDao()
     private val playlistDao = db.playlistDao()
     private val favoriteDao = db.favoriteDao()
