@@ -39,6 +39,7 @@ import com.labix.navirom.ui.NaviromStrings
 import com.labix.navirom.ui.layout.responsiveStatsMaxWidth
 import com.labix.navirom.ui.layout.windowWidthClass
 import com.labix.ui.theme.*
+import com.labix.navirom.ui.layout.CardMaxWidth
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,7 +91,7 @@ fun ListeningStatsScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack, modifier = Modifier.testTag("stats_back_btn")) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.Filled.ArrowBack, contentDescription = NaviromStrings.get("cd_back", appLanguage))
                     }
                 },
                 actions = {
@@ -154,8 +155,9 @@ fun ListeningStatsScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .widthIn(max = CardMaxWidth)
                         .padding(vertical = 32.dp),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                 ) {
                     Column(
@@ -188,8 +190,8 @@ fun ListeningStatsScreen(
             } else {
                 // Total Summary Hero Card
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth().widthIn(max = CardMaxWidth),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer
                     )
@@ -222,7 +224,10 @@ fun ListeningStatsScreen(
 
                         Text(
                             text = formatSeconds(stats.totalListeningSeconds),
-                            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.displaySmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
 
@@ -409,7 +414,7 @@ fun ListeningStatsScreen(
                                     if (dayStat.totalSeconds > 0) {
                                         Text(
                                             text = "${(dayStat.totalSeconds / 60)}m",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = if (isPeak) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             fontWeight = if (isPeak) FontWeight.Bold else FontWeight.Normal
                                         )

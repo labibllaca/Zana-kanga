@@ -125,7 +125,7 @@ fun ArtistDetailView(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = NaviromStrings.get("cd_back", appLanguage),
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }

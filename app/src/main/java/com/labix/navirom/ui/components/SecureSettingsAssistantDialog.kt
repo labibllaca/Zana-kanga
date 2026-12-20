@@ -39,6 +39,7 @@ import com.labix.navirom.ui.NaviromStrings
 import com.labix.navirom.ui.util.rememberNaviromHaptics
 import kotlinx.coroutines.launch
 import com.labix.ui.theme.LatoFamily
+import com.labix.ui.theme.LocalDsColors
 
 private const val SHIZUKU_PERMISSION_REQUEST_CODE = 4401
 
@@ -186,7 +187,7 @@ fun SecureSettingsAssistantDialog(
                         Spacer(modifier = Modifier.height(2.dp))
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = if (isGranted) Color(0xFF2E7D32).copy(alpha = 0.15f) else MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
+                            color = if (isGranted) LocalDsColors.current.statusSuccessSubtle else MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -197,19 +198,19 @@ fun SecureSettingsAssistantDialog(
                                     modifier = Modifier
                                         .size(6.dp)
                                         .clip(CircleShape)
-                                        .background(if (isGranted) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error)
+                                        .background(if (isGranted) LocalDsColors.current.statusSuccessStrong else MaterialTheme.colorScheme.error)
                                 )
                                 Text(
                                     text = if (isGranted) str("secure_settings_badge_granted") else str("secure_settings_badge_missing"),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (isGranted) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error
+                                    color = if (isGranted) LocalDsColors.current.statusSuccessStrong else MaterialTheme.colorScheme.error
                                 )
                             }
                         }
                     }
 
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close")
+                        Icon(Icons.Filled.Close, contentDescription = str("cd_close"))
                     }
                 }
 
@@ -392,7 +393,7 @@ fun SecureSettingsAssistantDialog(
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
-                                    text = "ADB-Befehl (PC / LADB / Termux)",
+                                    text = str("secure_settings_adb_title"),
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -407,11 +408,11 @@ fun SecureSettingsAssistantDialog(
                                 },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.height(34.dp).testTag("btn_copy_adb_cmd")
+                                modifier = Modifier.height(48.dp).testTag("btn_copy_adb_cmd")
                             ) {
                                 Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Kopieren", style = MaterialTheme.typography.labelSmall)
+                                Text(str("secure_settings_copy_short"), style = MaterialTheme.typography.labelSmall)
                             }
                         }
 
@@ -446,7 +447,7 @@ fun SecureSettingsAssistantDialog(
                             SecureSettingsManager.openWirelessDebuggingSettings(context)
                         },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(42.dp),
+                        modifier = Modifier.weight(1f).height(48.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp)
                     ) {
                         Icon(Icons.Outlined.DeveloperMode, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -465,7 +466,7 @@ fun SecureSettingsAssistantDialog(
                                 SecureSettingsManager.openShizukuApp(context)
                             },
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).height(42.dp),
+                            modifier = Modifier.weight(1f).height(48.dp),
                             contentPadding = PaddingValues(horizontal = 6.dp)
                         ) {
                             Icon(Icons.Outlined.Apps, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -490,7 +491,7 @@ fun SecureSettingsAssistantDialog(
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(42.dp),
+                        modifier = Modifier.weight(1f).height(48.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp)
                     ) {
                         Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))

@@ -251,7 +251,7 @@ fun WlanSpeakerCastSheet(
                         ) {
                             IconButton(
                                 onClick = { viewModel.toggleWlanMute() },
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = if (wlanState.isMuted)
@@ -308,7 +308,7 @@ fun WlanSpeakerCastSheet(
                         Icon(
                             imageVector = Icons.Default.WifiTethering,
                             contentDescription = null,
-                            modifier = Modifier.size(36.dp),
+                            modifier = Modifier.size(48.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -509,7 +509,7 @@ fun WlanSpeakerDeviceItem(
                         containerColor = MaterialTheme.colorScheme.primary
                     ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    modifier = Modifier.height(32.dp)
+                    modifier = Modifier.height(48.dp)
                 ) {
                     Text("Active", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
@@ -517,7 +517,7 @@ fun WlanSpeakerDeviceItem(
                 OutlinedButton(
                     onClick = onConnect,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    modifier = Modifier.height(32.dp)
+                    modifier = Modifier.height(48.dp)
                 ) {
                     Text("Connect", fontSize = 11.sp)
                 }

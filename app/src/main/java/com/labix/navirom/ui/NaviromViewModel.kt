@@ -11,6 +11,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.labix.navirom.data.api.ConnectionMonitor
 import com.labix.navirom.data.api.NaviromSubsonicClient
+import com.labix.navirom.data.api.ServerLibraryBrowser
+import com.labix.navirom.data.api.ServerLibraryCategory
+import com.labix.navirom.data.api.ServerAlbumSort
 import com.labix.navirom.data.api.ServerConnectionState
 import com.labix.navirom.data.cache.OfflineDownloadManager
 import com.labix.navirom.data.local.*
@@ -58,6 +61,7 @@ enum class NaviromTab {
 enum class LibrarySubTab {
     OVERVIEW,
     LIBRARIES,
+    SERVER,
     NEWEST,
     QUICK_MIX,
     RECENT,
@@ -155,6 +159,33 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
     private val recentSongsDao = db.recentSongsDao()
 
     val subsonicClient = NaviromSubsonicClient()
+    private val serverLibraryBrowser = ServerLibraryBrowser(subsonicClient, viewModelScope)
+    val serverLibraryBrowseState = serverLibraryBrowser.state
+    private val combinedSearchBrowser = ServerLibraryBrowser(subsonicClient, viewModelScope)
+    val combinedServerSearchState = combinedSearchBrowser.state
+
+    fun openServerLibrary(
+        category: ServerLibraryCategory,
+        query: String = "",
+        albumSort: ServerAlbumSort = ServerAlbumSort.NAME
+    ) {
+        val selected = _serverState.value.selectedMusicFolderIds
+        val folders = if (selected.isEmpty() || "__ALL__" in selected) emptyList() else selected.toList()
+        serverLibraryBrowser.open(category, query, folders, albumSort)
+    }
+
+    fun loadMoreServerLibrary() = serverLibraryBrowser.loadMore()
+
+    fun retryServerLibrary() = serverLibraryBrowser.retry()
+
+    fun searchCombinedServerSongs(query: String) {
+        val selected = _serverState.value.selectedMusicFolderIds
+        val folders = if (selected.isEmpty() || "__ALL__" in selected) emptyList() else selected.toList()
+        if (query.isBlank()) combinedSearchBrowser.clear(folders)
+        else combinedSearchBrowser.open(ServerLibraryCategory.SONGS, query, folders)
+    }
+
+    fun loadMoreCombinedServerSongs() = combinedSearchBrowser.loadMore()
     val downloadManager = OfflineDownloadManager(application, cachedTrackDao)
     val playerController = AudioPlayerController.getInstance(application)
     val statsManager = ListeningStatsManager(playbackHistoryDao)

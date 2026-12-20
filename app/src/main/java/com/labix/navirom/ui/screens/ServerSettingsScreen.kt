@@ -53,6 +53,10 @@ import com.labix.navirom.ui.AppThemeMode
 import com.labix.navirom.ui.NaviromStrings
 import com.labix.navirom.ui.ServerConnectionUiState
 import com.labix.ui.theme.AccentEmerald
+import com.labix.ui.theme.LocalDsColors
+import com.labix.ui.theme.DsDensity
+import com.labix.ui.theme.DsInputMode
+import com.labix.ui.theme.DsPrefs
 import androidx.compose.ui.text.style.TextOverflow
 
 import com.labix.navirom.player.SecureSettingsManager
@@ -244,7 +248,7 @@ fun ServerSettingsScreen(
                                     ) {
                                         Icon(
                                             Icons.Filled.DeleteOutline,
-                                            contentDescription = "Delete Server",
+                                            contentDescription = str("cd_delete_server"),
                                             tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f),
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -531,6 +535,100 @@ fun ServerSettingsScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
+                // Display density, touch target size and contrast
+                val dsDensity by DsPrefs.density.collectAsState()
+                val dsInputMode by DsPrefs.inputMode.collectAsState()
+                val dsHighContrast by DsPrefs.highContrast.collectAsState()
+
+                Text(
+                    text = str("ds_display_title"),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DsDensity.entries.forEach { option ->
+                        val selected = dsDensity == option
+                        val label = if (option == DsDensity.COMPACT) str("ds_density_compact") else str("ds_density_comfortable")
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f).height(48.dp),
+                            onClick = {
+                                haptics.tick()
+                                DsPrefs.setDensity(option)
+                            }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = str("ds_input_title"),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = str("ds_input_desc"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = dsInputMode == DsInputMode.COARSE,
+                        onCheckedChange = {
+                            haptics.tick()
+                            DsPrefs.setInputMode(if (it) DsInputMode.COARSE else DsInputMode.FINE)
+                        }
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = str("ds_high_contrast_title"),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = str("ds_high_contrast_desc"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = dsHighContrast,
+                        onCheckedChange = {
+                            haptics.tick()
+                            DsPrefs.setHighContrast(it)
+                        }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
                 // Language Selector
                 Text(
                     text = str("language"),
@@ -813,7 +911,7 @@ fun ServerSettingsScreen(
                         },
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Text(if (isWlanConnected) "Manage" else "Connect", fontSize = 12.sp)
+                        Text(if (isWlanConnected) str("wlan_manage") else str("wlan_connect"), fontSize = 12.sp)
                     }
                 }
             }
@@ -1189,7 +1287,7 @@ fun ServerSettingsScreen(
                     if (isOfflineWarning) {
                         Icon(
                             imageVector = Icons.Filled.WifiOff,
-                            contentDescription = "Offline",
+                            contentDescription = str("cd_offline"),
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(22.dp)
                         )
@@ -1511,7 +1609,7 @@ fun ServerSettingsScreen(
                     ) {
                         Icon(Icons.Outlined.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("View Logs", color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 13.sp)
+                        Text(str("settings_view_logs"), color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 13.sp)
                     }
                 }
 
@@ -1526,7 +1624,7 @@ fun ServerSettingsScreen(
                     }
                     val statusDotColor = when {
                         connectionState.isConnected -> AccentEmerald
-                        connectionState.consecutiveFailures == 0 -> Color(0xFFFFB300)
+                        connectionState.consecutiveFailures == 0 -> LocalDsColors.current.statusWarningStrong
                         else -> MaterialTheme.colorScheme.error
                     }
                     val statusDetail = listOfNotNull(
@@ -1684,7 +1782,7 @@ fun ServerSettingsScreen(
                                         isEditingRepo = false
                                         onCheckForUpdates()
                                     }) {
-                                        Icon(Icons.Filled.Check, contentDescription = "Save")
+                                        Icon(Icons.Filled.Check, contentDescription = str("cd_save"))
                                     }
                                 }
                             )
@@ -1711,7 +1809,7 @@ fun ServerSettingsScreen(
                                 )
                                 Icon(
                                     imageVector = Icons.Outlined.OpenInBrowser,
-                                    contentDescription = "Open Releases",
+                                    contentDescription = str("cd_open_releases"),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -2021,7 +2119,7 @@ fun ServerSettingsScreen(
                     Icon(
                         imageVector = if (isSecureSettingsGranted) Icons.Filled.VerifiedUser else Icons.Filled.AdminPanelSettings,
                         contentDescription = null,
-                        tint = if (isSecureSettingsGranted) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary,
+                        tint = if (isSecureSettingsGranted) LocalDsColors.current.statusSuccessStrong else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(24.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -2037,7 +2135,7 @@ fun ServerSettingsScreen(
                                 str("secure_settings_badge_missing")
                             },
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (isSecureSettingsGranted) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error
+                            color = if (isSecureSettingsGranted) LocalDsColors.current.statusSuccessStrong else MaterialTheme.colorScheme.error
                         )
                     }
                 }
@@ -2109,7 +2207,7 @@ fun ServerSettingsScreen(
         }
 
         if (showDebugLogsDialog) {
-            DebugLogsDialog(onDismissRequest = { showDebugLogsDialog = false })
+            DebugLogsDialog(onDismissRequest = { showDebugLogsDialog = false }, appLanguage = appLanguage)
         }
 
         if (showSecureSettingsAssistant) {

@@ -88,7 +88,7 @@ fun SearchScreen(
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Filled.Search,
-                    contentDescription = "Search",
+                    contentDescription = NaviromStrings.get("tab_search", appLanguage),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                     modifier = Modifier.size(20.dp)
                 )
@@ -96,7 +96,7 @@ fun SearchScreen(
             trailingIcon = {
                 if (query.isNotBlank()) {
                     IconButton(onClick = { onQueryChange("") }) {
-                        Icon(imageVector = Icons.Filled.Clear, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
+                        Icon(imageVector = Icons.Filled.Clear, contentDescription = NaviromStrings.get("debug_clear_search", appLanguage), modifier = Modifier.size(18.dp))
                     }
                 }
             },
@@ -148,7 +148,7 @@ fun SearchScreen(
                         onClick = onClearSearchHistory,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .height(28.dp)
+                            .height(48.dp)
                             .testTag("clear_search_history_button")
                     ) {
                         Text(
@@ -187,12 +187,11 @@ fun SearchScreen(
                                 IconButton(
                                     onClick = { onRemoveSearchHistory(word) },
                                     modifier = Modifier
-                                        .size(24.dp)
                                         .testTag("remove_search_history_$word")
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Close,
-                                        contentDescription = "Remove $word from history",
+                                        contentDescription = String.format(NaviromStrings.get("cd_remove_from_history", appLanguage), word),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                         modifier = Modifier.size(14.dp)
                                     )

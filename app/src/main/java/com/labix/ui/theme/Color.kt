@@ -2,53 +2,54 @@ package com.labix.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Editorial Minimalist Monochrome Palette (White background, black borders and text)
-val SleekLightBg = Color(0xFFFFFFFF) // Pure white canvas
-val SleekLightSurface = Color(0xFFFFFFFF) // Pure white paper surface
-val SleekLightSurfaceVariant = Color(0xFFF7F7F7) // Very subtle light gray container
-val SleekLightOnSurface = Color(0xFF000000) // Deep stark black ink
-val SleekLightOnSurfaceVariant = Color(0xFF222222) // High-contrast dark charcoal
-val SleekLightOutline = Color(0xFF000000) // Stark black border
-val SleekLightOutlineVariant = Color(0xFF333333) // Defined black outline
+// Legacy palette kept for existing imports. New code must use DsTheme tokens
+// (LocalDsColors) from DsTheme.kt. Values mirror the saved brand (Cyan, neutral 1).
 
-val SleekLightPrimary = Color(0xFF000000) // Ink black primary
+val SleekLightBg = Color(0xFFF8FAFC)
+val SleekLightSurface = Color(0xFFFFFFFF)
+val SleekLightSurfaceVariant = Color(0xFFF1F5F9)
+val SleekLightOnSurface = Color(0xFF0F172A)
+val SleekLightOnSurfaceVariant = Color(0xFF475569)
+val SleekLightOutline = Color(0xFFCBD5E1)
+val SleekLightOutlineVariant = Color(0xFFE2E8F0)
+
+val SleekLightPrimary = Color(0xFF0369A1)
 val SleekLightOnPrimary = Color(0xFFFFFFFF)
-val SleekLightPrimaryContainer = Color(0xFFF0F0F0) // Clean light stone highlight
-val SleekLightOnPrimaryContainer = Color(0xFF000000)
+val SleekLightPrimaryContainer = Color(0xFFE0F2FE)
+val SleekLightOnPrimaryContainer = Color(0xFF0C4A6E)
 
-val SleekLightSecondary = Color(0xFF1A1A1A) // Deep charcoal
+val SleekLightSecondary = Color(0xFF475569)
 val SleekLightOnSecondary = Color(0xFFFFFFFF)
-val SleekLightSecondaryContainer = Color(0xFFEBEBEB)
-val SleekLightOnSecondaryContainer = Color(0xFF000000)
+val SleekLightSecondaryContainer = Color(0xFFE2E8F0)
+val SleekLightOnSecondaryContainer = Color(0xFF0F172A)
 
-val SleekLightTertiary = Color(0xFF333333) // Muted charcoal accent
+val SleekLightTertiary = Color(0xFF0F766E)
 val SleekLightOnTertiary = Color(0xFFFFFFFF)
-val SleekLightTertiaryContainer = Color(0xFFF5F5F5)
-val SleekLightOnTertiaryContainer = Color(0xFF000000)
+val SleekLightTertiaryContainer = Color(0xFFCCFBF1)
+val SleekLightOnTertiaryContainer = Color(0xFF134E4A)
 
-// Minimalist Monochrome Dark Palette (Pure black canvas, crisp white text & borders)
-val SleekDarkBg = Color(0xFF000000) // Pure black canvas
-val SleekDarkSurface = Color(0xFF000000) // Pure black surface
-val SleekDarkSurfaceVariant = Color(0xFF0D0D0D) // Pure dark container
-val SleekDarkOnSurface = Color(0xFFFFFFFF) // Pure white text
-val SleekDarkOnSurfaceVariant = Color(0xFFCCCCCC) // Secondary light gray text
-val SleekDarkOutline = Color(0xFFFFFFFF) // Pure white border
-val SleekDarkOutlineVariant = Color(0xFF333338) // Subtle dark border
+val SleekDarkBg = Color(0xFF0B1120)
+val SleekDarkSurface = Color(0xFF111827)
+val SleekDarkSurfaceVariant = Color(0xFF1E293B)
+val SleekDarkOnSurface = Color(0xFFF8FAFC)
+val SleekDarkOnSurfaceVariant = Color(0xFFCBD5E1)
+val SleekDarkOutline = Color(0xFF334155)
+val SleekDarkOutlineVariant = Color(0xFF1E293B)
 
-val SleekDarkPrimary = Color(0xFFFFFFFF) // White primary against dark canvas
-val SleekDarkOnPrimary = Color(0xFF000000)
-val SleekDarkPrimaryContainer = Color(0xFF141414) // Pure dark container
-val SleekDarkOnPrimaryContainer = Color(0xFFFFFFFF)
+val SleekDarkPrimary = Color(0xFF38BDF8)
+val SleekDarkOnPrimary = Color(0xFF082F49)
+val SleekDarkPrimaryContainer = Color(0xFF082F49)
+val SleekDarkOnPrimaryContainer = Color(0xFFBAE6FD)
 
-val SleekDarkSecondary = Color(0xFFE2E2EA)
-val SleekDarkOnSecondary = Color(0xFF000000)
-val SleekDarkSecondaryContainer = Color(0xFF141414)
-val SleekDarkOnSecondaryContainer = Color(0xFFF0F0F5)
+val SleekDarkSecondary = Color(0xFFCBD5E1)
+val SleekDarkOnSecondary = Color(0xFF0B1120)
+val SleekDarkSecondaryContainer = Color(0xFF1E293B)
+val SleekDarkOnSecondaryContainer = Color(0xFFF8FAFC)
 
-val SleekDarkTertiary = Color(0xFFCCCCCC)
-val SleekDarkOnTertiary = Color(0xFF000000)
-val SleekDarkTertiaryContainer = Color(0xFF141414)
-val SleekDarkOnTertiaryContainer = Color(0xFFFFFFFF)
+val SleekDarkTertiary = Color(0xFF5EEAD4)
+val SleekDarkOnTertiary = Color(0xFF042F2E)
+val SleekDarkTertiaryContainer = Color(0xFF134E4A)
+val SleekDarkOnTertiaryContainer = Color(0xFFCCFBF1)
 
 // Semantic Accents (Refined, Desaturated Editorial Tones)
 val AccentEmerald = Color(0xFF2D7A4F) // Refined botanical green
@@ -78,7 +79,3 @@ val SleekPillFlashbackBgDark = Color(0xFF241C10)
 val SleekPillFlashbackIconDark = Color(0xFFFFB74D)
 val SleekPillDiscoverBgDark = Color(0xFF122018)
 val SleekPillDiscoverIconDark = Color(0xFF66BB6A)
-
-
-
-

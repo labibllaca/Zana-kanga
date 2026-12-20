@@ -25,6 +25,8 @@ import com.labix.navirom.ui.AppLanguage
 import com.labix.navirom.ui.NaviromStrings
 import com.labix.navirom.ui.components.TrackListItem
 import com.labix.ui.theme.AccentEmerald
+import com.labix.ui.theme.LocalDsColors
+import com.labix.navirom.ui.layout.CardMaxWidth
 import com.labix.ui.theme.AccentRose
 
 @Composable
@@ -83,8 +85,9 @@ fun OfflineCacheScreen(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = CardMaxWidth)
                 .padding(16.dp),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
@@ -98,7 +101,7 @@ fun OfflineCacheScreen(
                             Icon(
                                 imageVector = Icons.Filled.CloudDone,
                                 contentDescription = null,
-                                tint = AccentEmerald,
+                                tint = LocalDsColors.current.statusSuccessStrong,
                                 modifier = Modifier.size(24.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -110,7 +113,7 @@ fun OfflineCacheScreen(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "$totalSizeMb MB • ${cachedTracks.size} tracks cached",
+                            text = "$totalSizeMb MB • ${String.format(str("offline_cached_tracks"), cachedTracks.size)}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -141,7 +144,7 @@ fun OfflineCacheScreen(
                     Button(
                         onClick = { onPlayAll(trackList) },
                         enabled = trackList.isNotEmpty(),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.testTag("play_all_offline_btn")
                     ) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))

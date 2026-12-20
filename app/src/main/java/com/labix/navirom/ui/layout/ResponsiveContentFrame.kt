@@ -10,6 +10,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+/** Single-column card ceiling (design rule V5). */
+val CardMaxWidth: Dp = 520.dp
+
+/** Small stat or summary card ceiling (design rule V5). */
+val CompactCardMaxWidth: Dp = 260.dp
+
 fun responsiveContentMaxWidth(widthClass: WindowWidthClass): Dp = when (widthClass) {
     WindowWidthClass.COMPACT -> Dp.Infinity
     WindowWidthClass.MEDIUM -> 960.dp

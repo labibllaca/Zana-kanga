@@ -22,8 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -33,11 +31,15 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.labix.navirom.data.model.PlaybackState
 import com.labix.navirom.ui.util.rememberNaviromHaptics
+import com.labix.ui.theme.LocalDsColors
+import com.labix.navirom.ui.AppLanguage
+import com.labix.navirom.ui.NaviromStrings
 import com.labix.ui.theme.PoppinsFamily
 
 @Composable
 fun MiniPlayerBar(
     playbackState: PlaybackState,
+    appLanguage: AppLanguage = AppLanguage.ENGLISH,
     onExpandPlayer: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
@@ -54,24 +56,24 @@ fun MiniPlayerBar(
         label = "miniProgress"
     )
 
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val surfaceColor = if (isDark) Color(0xFF000000) else Color.White
-    val contentColor = if (isDark) Color(0xFFFFFFFF) else Color.Black
-    val borderColor = if (isDark) Color(0xFFFFFFFF) else Color.Black
-    val subtextColor = if (isDark) Color(0xFFCCCCCC) else Color(0xFF555555)
-    val progressTrack = if (isDark) Color(0xFF222222) else Color(0xFFE5E5E5)
+    val colors = LocalDsColors.current
+    val surfaceColor = colors.bgOverlay
+    val contentColor = colors.textPrimary
+    val borderColor = colors.borderDefault
+    val subtextColor = colors.textSecondary
+    val progressTrack = colors.bgSubtle
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(16.dp))
             .testTag("mini_player_bar"),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         color = surfaceColor,
-        border = androidx.compose.foundation.BorderStroke(1.5.dp, borderColor),
+        border = androidx.compose.foundation.BorderStroke(1.dp, borderColor),
         tonalElevation = 0.dp,
-        shadowElevation = if (isDark) 0.dp else 3.dp
+        shadowElevation = 0.dp
     ) {
         Column {
             // Linear progress indicator
@@ -79,7 +81,7 @@ fun MiniPlayerBar(
                 progress = { animatedProgress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.5.dp),
+                    .height(2.dp),
                 color = contentColor,
                 trackColor = progressTrack
             )
@@ -210,12 +212,12 @@ fun MiniPlayerBar(
                         onSeekRelative?.invoke(-5000L)
                     },
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(48.dp)
                         .testTag("mini_player_prev")
                 ) { isHolding ->
                     Icon(
                         imageVector = if (isHolding) Icons.Filled.FastRewind else Icons.Filled.SkipPrevious,
-                        contentDescription = "Previous Track",
+                        contentDescription = NaviromStrings.get("cd_previous_track", appLanguage),
                         tint = contentColor,
                         modifier = Modifier.size(22.dp)
                     )
@@ -234,7 +236,7 @@ fun MiniPlayerBar(
                     IconButton(
                         onClick = onTogglePlayPause,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .testTag("mini_player_play_pause")
                     ) {
                         AnimatedContent(
@@ -266,12 +268,12 @@ fun MiniPlayerBar(
                         onSeekRelative?.invoke(5000L)
                     },
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(48.dp)
                         .testTag("mini_player_next")
                 ) { isHolding ->
                     Icon(
                         imageVector = if (isHolding) Icons.Filled.FastForward else Icons.Filled.SkipNext,
-                        contentDescription = "Next Track",
+                        contentDescription = NaviromStrings.get("cd_next_track", appLanguage),
                         tint = contentColor,
                         modifier = Modifier.size(24.dp)
                     )

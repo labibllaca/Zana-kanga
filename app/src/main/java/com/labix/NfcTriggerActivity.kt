@@ -30,7 +30,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,7 +69,7 @@ class NfcTriggerActivity : ComponentActivity() {
             MyApplicationTheme(darkTheme = false) {
                 BackHandler(enabled = showGreeting) { }
                 Box(
-                    modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)),
+                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.42f)),
                     contentAlignment = Alignment.Center
                 ) {
                     AnimatedVisibility(
@@ -79,7 +78,7 @@ class NfcTriggerActivity : ComponentActivity() {
                         exit = fadeOut()
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(24.dp),
+                            shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surface,
                             shadowElevation = 12.dp
                         ) {

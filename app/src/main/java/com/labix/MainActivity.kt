@@ -31,6 +31,7 @@ import com.labix.navirom.ui.NaviromApp
 import com.labix.navirom.ui.NaviromViewModel
 import com.labix.navirom.ui.components.AppSplashScreen
 import com.labix.navirom.ui.screens.InitialSetupScreen
+import com.labix.ui.theme.DsPrefs
 import com.labix.ui.theme.MyApplicationTheme
 
 import android.app.Activity
@@ -81,6 +82,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         instanceRef = WeakReference(this)
         AppDiagnostics.init(applicationContext)
+        DsPrefs.init(applicationContext)
         com.labix.navirom.data.api.HttpClientProvider.init(applicationContext)
 
         // Request notification permission on Android 13+ to ensure playback controls appear in shade
@@ -124,6 +126,9 @@ class MainActivity : ComponentActivity() {
             val themeMode by viewModel.appThemeMode.collectAsStateWithLifecycle()
             val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
             val hasCompletedInitialSetup by viewModel.hasCompletedInitialSetup.collectAsStateWithLifecycle()
+            val dsDensity by DsPrefs.density.collectAsStateWithLifecycle()
+            val dsInputMode by DsPrefs.inputMode.collectAsStateWithLifecycle()
+            val dsHighContrast by DsPrefs.highContrast.collectAsStateWithLifecycle()
 
             androidx.compose.runtime.LaunchedEffect(appLanguage) {
                 AppShortcutManager.updateDynamicShortcuts(this@MainActivity, appLanguage)
@@ -138,7 +143,12 @@ class MainActivity : ComponentActivity() {
 
             var showSplash by rememberSaveable { mutableStateOf(true) }
 
-            MyApplicationTheme(darkTheme = isDark) {
+            MyApplicationTheme(
+                darkTheme = isDark,
+                density = dsDensity,
+                inputMode = dsInputMode,
+                highContrast = dsHighContrast
+            ) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (!hasCompletedInitialSetup && !showSplash) {

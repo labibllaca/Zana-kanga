@@ -62,7 +62,7 @@ fun QueueDrawerSheet(
                         imageVector = Icons.Filled.QueueMusic,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(48.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -223,7 +223,7 @@ fun QueueDrawerSheet(
                                             haptics.tick()
                                             onRemoveIndex(index)
                                         },
-                                        modifier = Modifier.size(32.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Close,

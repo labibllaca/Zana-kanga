@@ -149,7 +149,7 @@ fun PlaylistsScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "${playlists.size} curated collections",
+                            text = String.format(str("playlists_curated_count"), playlists.size),
                             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -164,18 +164,18 @@ fun PlaylistsScreen(
                             onClick = { onSelectPlaylist("downloaded_dynamic_playlist_id") },
                             shape = CircleShape,
                             contentPadding = PaddingValues(0.dp),
-                            modifier = Modifier.size(38.dp).testTag("open_downloaded_playlist_btn")
+                            modifier = Modifier.size(48.dp).testTag("open_downloaded_playlist_btn")
                         ) {
-                            Icon(Icons.Filled.DownloadDone, contentDescription = "Downloaded", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.DownloadDone, contentDescription = NaviromStrings.get("cd_downloaded", appLanguage), modifier = Modifier.size(20.dp))
                         }
 
                         Button(
                             onClick = { showCreateDialog = true },
                             shape = CircleShape,
                             contentPadding = PaddingValues(0.dp),
-                            modifier = Modifier.size(38.dp).testTag("create_playlist_btn")
+                            modifier = Modifier.size(48.dp).testTag("create_playlist_btn")
                         ) {
-                            Icon(Icons.Filled.Add, contentDescription = "Create", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Add, contentDescription = NaviromStrings.get("cd_create", appLanguage), modifier = Modifier.size(20.dp))
                         }
                     }
                 }
@@ -339,7 +339,7 @@ fun PlaylistDetailView(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = NaviromStrings.get("cd_back", appLanguage),
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -526,7 +526,7 @@ fun PlaylistDetailView(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     modifier = Modifier.testTag("playlist_download_btn")
                 ) {
-                    Icon(Icons.Filled.Download, contentDescription = "Download", modifier = Modifier.size(20.dp))
+                    Icon(Icons.Filled.Download, contentDescription = NaviromStrings.get("cd_download", appLanguage), modifier = Modifier.size(20.dp))
                 }
             }
         }

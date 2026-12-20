@@ -231,7 +231,7 @@ fun FullPlayerModal(
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
-                .background(if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color.Black else Color.White)
+                .background(MaterialTheme.colorScheme.background)
                 .testTag("full_player_modal")
         ) {
             Column(
@@ -430,11 +430,12 @@ fun FullPlayerModal(
         }
     }
 
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val backgroundColor = if (isDark) Color(0xFF000000) else Color.White
-    val cardColor = if (isDark) Color(0xFF000000) else Color.White
-    val textOnCard = if (isDark) Color(0xFFFFFFFF) else Color.Black
-    val textMutedOnCard = if (isDark) Color(0xFFB0B0B0) else Color(0xFF444444)
+    val dsColors = LocalDsColors.current
+    val isDark = dsColors.isDark
+    val backgroundColor = dsColors.bgCanvas
+    val cardColor = dsColors.bgSurface
+    val textOnCard = dsColors.textPrimary
+    val textMutedOnCard = dsColors.textMuted
 
     var primaryCoverColor by remember(track.id) { mutableStateOf<Color?>(null) }
     var secondaryCoverColor by remember(track.id) { mutableStateOf<Color?>(null) }
@@ -1527,7 +1528,7 @@ fun FullPlayerModal(
                                 Surface(
                                     shape = CircleShape,
                                     color = if (isDeckSyncEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.size(38.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
@@ -2253,7 +2254,7 @@ fun FullPlayerModal(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
+                                contentDescription = NaviromStrings.get("cd_back", appLanguage),
                                 tint = textOnCard
                             )
                         }
@@ -2981,7 +2982,7 @@ fun FullPlayerModal(
                                 ) { isHolding ->
                                     Icon(
                                         imageVector = if (isHolding) Icons.Filled.FastRewind else Icons.Filled.SkipPrevious,
-                                        contentDescription = "Previous",
+                                        contentDescription = NaviromStrings.get("cd_previous_track", appLanguage),
                                         tint = if (isHolding) MaterialTheme.colorScheme.primary else textOnCard,
                                         modifier = Modifier
                                             .size(32.dp)
@@ -3010,7 +3011,7 @@ fun FullPlayerModal(
                                         ) { isPlaying ->
                                             Icon(
                                                 imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                                contentDescription = "Play/Pause",
+                                                contentDescription = NaviromStrings.get("cd_play_pause", appLanguage),
                                                 tint = textOnCard,
                                                 modifier = Modifier.size(32.dp)
                                             )
@@ -3032,7 +3033,7 @@ fun FullPlayerModal(
                                 ) { isHolding ->
                                     Icon(
                                         imageVector = if (isHolding) Icons.Filled.FastForward else Icons.Filled.SkipNext,
-                                        contentDescription = "Next",
+                                        contentDescription = NaviromStrings.get("cd_next_track", appLanguage),
                                         tint = if (isHolding) MaterialTheme.colorScheme.primary else textOnCard,
                                         modifier = Modifier
                                             .size(32.dp)
@@ -3105,8 +3106,8 @@ fun FullPlayerModal(
                                 Spacer(modifier = Modifier.height(14.dp))
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),
-                                    color = if (isDark) Color(0xFF161616) else Color(0xFFF3F4F6),
-                                    border = BorderStroke(1.dp, if (isDark) Color(0xFF2E2E2E) else Color(0xFFE5E7EB)),
+                                    color = dsColors.bgSubtle,
+                                    border = BorderStroke(1.dp, dsColors.borderSubtle),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
@@ -3183,7 +3184,7 @@ fun FullPlayerModal(
                         // Group 1: Lyrics Mic Button
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFFF3D959), // Yellow
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clickable {
@@ -3192,7 +3193,7 @@ fun FullPlayerModal(
                                 }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Filled.Mic, contentDescription = "Lyrics", tint = Color.Black)
+                                Icon(Icons.Filled.Mic, contentDescription = NaviromStrings.get("cd_lyrics", appLanguage), tint = MaterialTheme.colorScheme.onPrimary)
                             }
                         }
 
@@ -3201,8 +3202,8 @@ fun FullPlayerModal(
                         // Group 2: Context Cluster (Artist & Album)
                         Surface(
                             shape = RoundedCornerShape(24.dp),
-                            color = Color(0xFF222222),
-                            border = BorderStroke(1.dp, Color(0xFF333333))
+                            color = dsColors.bgSubtle,
+                            border = BorderStroke(1.dp, dsColors.borderDefault)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
@@ -3219,12 +3220,12 @@ fun FullPlayerModal(
                                             onArtistClick?.invoke(LocalArtistCatalog.artistLookupKey(track, track.artist))
                                         }
                                     },
-                                    modifier = Modifier.size(38.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         imageVector = if (artistList.size > 1) Icons.Filled.People else Icons.Filled.Person,
                                         contentDescription = "Artist",
-                                        tint = Color.White,
+                                        tint = dsColors.textPrimary,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -3235,12 +3236,12 @@ fun FullPlayerModal(
                                         haptics.click()
                                         onAlbumClick?.invoke(if (track.albumId.isNotBlank()) track.albumId else track.album)
                                     },
-                                    modifier = Modifier.size(38.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Album,
                                         contentDescription = "Album",
-                                        tint = Color.White,
+                                        tint = dsColors.textPrimary,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -3265,8 +3266,8 @@ fun FullPlayerModal(
 
                         Surface(
                             shape = RoundedCornerShape(24.dp),
-                            color = Color(0xFF222222),
-                            border = BorderStroke(1.dp, Color(0xFF333333))
+                            color = dsColors.bgSubtle,
+                            border = BorderStroke(1.dp, dsColors.borderDefault)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
@@ -3278,8 +3279,8 @@ fun FullPlayerModal(
                                     shape = if (isTimerActive) RoundedCornerShape(18.dp) else CircleShape,
                                     color = if (isTimerActive) MaterialTheme.colorScheme.primary else Color.Transparent,
                                     modifier = Modifier
-                                        .height(38.dp)
-                                        .then(if (isTimerActive) Modifier.padding(horizontal = 2.dp) else Modifier.width(38.dp))
+                                        .height(48.dp)
+                                        .then(if (isTimerActive) Modifier.padding(horizontal = 2.dp) else Modifier.width(48.dp))
                                         .clickable {
                                             haptics.click()
                                             showSleepTimerDialog = true
@@ -3293,7 +3294,7 @@ fun FullPlayerModal(
                                         Icon(
                                             imageVector = if (isTimerActive) Icons.Filled.HourglassTop else Icons.Filled.Timer,
                                             contentDescription = "Sleep Timer",
-                                            tint = if (isTimerActive) MaterialTheme.colorScheme.onPrimary else Color.White,
+                                            tint = if (isTimerActive) MaterialTheme.colorScheme.onPrimary else dsColors.textPrimary,
                                             modifier = Modifier.size(19.dp)
                                         )
                                         if (isTimerActive && timerCountdownText.isNotBlank()) {
@@ -3314,8 +3315,8 @@ fun FullPlayerModal(
                                         shape = if (isDeckSyncEnabled) RoundedCornerShape(18.dp) else CircleShape,
                                         color = if (isDeckSyncEnabled) MaterialTheme.colorScheme.secondary else Color.Transparent,
                                         modifier = Modifier
-                                            .height(38.dp)
-                                            .then(if (isDeckSyncEnabled) Modifier.padding(horizontal = 2.dp) else Modifier.width(38.dp))
+                                            .height(48.dp)
+                                            .then(if (isDeckSyncEnabled) Modifier.padding(horizontal = 2.dp) else Modifier.width(48.dp))
                                             .clickable {
                                                 haptics.toggle()
                                                 onToggleDeckSync?.invoke()
@@ -3329,7 +3330,7 @@ fun FullPlayerModal(
                                             Icon(
                                                 imageVector = if (isDeckSyncEnabled) Icons.Filled.Sync else Icons.Filled.SyncDisabled,
                                                 contentDescription = "Sync Decks",
-                                                tint = if (isDeckSyncEnabled) MaterialTheme.colorScheme.onSecondary else Color.White,
+                                                tint = if (isDeckSyncEnabled) MaterialTheme.colorScheme.onSecondary else dsColors.textPrimary,
                                                 modifier = Modifier.size(19.dp)
                                             )
                                             if (isDeckSyncEnabled) {
@@ -3351,7 +3352,7 @@ fun FullPlayerModal(
                                         haptics.click()
                                         showAudioRoutingDialog = true
                                     },
-                                    modifier = Modifier.size(38.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     BadgedBox(
                                         badge = {
@@ -3369,7 +3370,7 @@ fun FullPlayerModal(
                                         Icon(
                                             imageVector = Icons.Filled.BluetoothAudio,
                                             contentDescription = "Audio Routing",
-                                            tint = if (player1DeviceId != null || player2DeviceId != null) MaterialTheme.colorScheme.primary else Color.White,
+                                            tint = if (player1DeviceId != null || player2DeviceId != null) MaterialTheme.colorScheme.primary else dsColors.textPrimary,
                                             modifier = Modifier.size(19.dp)
                                         )
                                     }
@@ -3381,8 +3382,8 @@ fun FullPlayerModal(
                                     shape = if (isWlanActive) RoundedCornerShape(18.dp) else CircleShape,
                                     color = if (isWlanActive) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                                     modifier = Modifier
-                                        .height(38.dp)
-                                        .then(if (isWlanActive) Modifier.padding(horizontal = 2.dp) else Modifier.width(38.dp))
+                                        .height(48.dp)
+                                        .then(if (isWlanActive) Modifier.padding(horizontal = 2.dp) else Modifier.width(48.dp))
                                         .clickable {
                                             haptics.click()
                                             onOpenWlanCast?.invoke()
@@ -3396,7 +3397,7 @@ fun FullPlayerModal(
                                         Icon(
                                             imageVector = if (isWlanActive) Icons.Filled.CastConnected else Icons.Filled.Cast,
                                             contentDescription = "WLAN Speaker",
-                                            tint = if (isWlanActive) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
+                                            tint = if (isWlanActive) MaterialTheme.colorScheme.onPrimaryContainer else dsColors.textPrimary,
                                             modifier = Modifier.size(19.dp)
                                         )
                                         if (isWlanActive) {
@@ -3418,7 +3419,7 @@ fun FullPlayerModal(
                         // Group 4: Queue Button
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFF2C2C2C),
+                            color = dsColors.bgSubtle,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clickable {
@@ -3427,7 +3428,7 @@ fun FullPlayerModal(
                                 }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Filled.QueueMusic, contentDescription = "Queue", tint = Color.White)
+                                Icon(Icons.Filled.QueueMusic, contentDescription = NaviromStrings.get("cd_queue", appLanguage), tint = dsColors.textPrimary)
                             }
                         }
 
@@ -3627,7 +3628,7 @@ private fun FullPlayerLyricsView(
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back to Player",
+                                contentDescription = NaviromStrings.get("cd_back_player", appLanguage),
                                 tint = textOnCard,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -3698,7 +3699,7 @@ private fun FullPlayerLyricsView(
                             ) { isHolding ->
                                 Icon(
                                     imageVector = if (isHolding) Icons.Filled.FastRewind else Icons.Filled.SkipPrevious,
-                                    contentDescription = "Previous",
+                                    contentDescription = NaviromStrings.get("cd_previous_track", appLanguage),
                                     tint = if (isHolding) MaterialTheme.colorScheme.primary else textOnCard,
                                     modifier = Modifier.size(22.dp)
                                 )
@@ -3742,7 +3743,7 @@ private fun FullPlayerLyricsView(
                             ) { isHolding ->
                                 Icon(
                                     imageVector = if (isHolding) Icons.Filled.FastForward else Icons.Filled.SkipNext,
-                                    contentDescription = "Next",
+                                    contentDescription = NaviromStrings.get("cd_next_track", appLanguage),
                                     tint = if (isHolding) MaterialTheme.colorScheme.primary else textOnCard,
                                     modifier = Modifier.size(22.dp)
                                 )
@@ -3754,8 +3755,8 @@ private fun FullPlayerLyricsView(
                             ) {
                                 Icon(
                                     imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                                    contentDescription = "Favorite",
-                                    tint = if (isFavorite) Color(0xFF1DB954) else textMutedOnCard,
+                                    contentDescription = NaviromStrings.get("cd_favorite", appLanguage),
+                                    tint = if (isFavorite) LocalDsColors.current.statusSuccessStrong else textMutedOnCard,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -3770,7 +3771,7 @@ private fun FullPlayerLyricsView(
                                 ) {
                                     Icon(
                                         Icons.Filled.MoreVert,
-                                        contentDescription = "More",
+                                        contentDescription = NaviromStrings.get("cd_more", appLanguage),
                                         tint = textMutedOnCard,
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -3780,7 +3781,7 @@ private fun FullPlayerLyricsView(
                                     onDismissRequest = { showMenu = false }
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text("Reload Lyrics") },
+                                        text = { Text(NaviromStrings.get("lyrics_reload", appLanguage)) },
                                         onClick = {
                                             showMenu = false
                                             onRefetchLyrics()
@@ -3827,7 +3828,7 @@ private fun FullPlayerLyricsView(
                             .fillMaxWidth()
                             .height(3.dp)
                             .clip(RoundedCornerShape(2.dp)),
-                        color = Color(0xFFF3D959),
+                        color = LocalDsColors.current.statusWarningStrong,
                         trackColor = textMutedOnCard.copy(alpha = 0.2f)
                     )
 
@@ -3914,7 +3915,7 @@ private fun FullPlayerLyricsView(
                         Icon(
                             imageVector = Icons.Outlined.MusicOff,
                             contentDescription = null,
-                            tint = Color.Gray,
+                            tint = LocalDsColors.current.textMuted,
                             modifier = Modifier.size(48.dp)
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -3941,11 +3942,11 @@ private fun FullPlayerLyricsView(
                                 onClick = onRefetchLyrics,
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.requiredSize(42.dp),
+                                modifier = Modifier.requiredSize(48.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = textOnCard),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, textMutedOnCard.copy(alpha = 0.5f))
                             ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "Retry", modifier = Modifier.size(20.dp))
+                                Icon(Icons.Filled.Refresh, contentDescription = NaviromStrings.get("cd_retry", appLanguage), modifier = Modifier.size(20.dp))
                             }
 
                             OutlinedButton(
@@ -3961,9 +3962,9 @@ private fun FullPlayerLyricsView(
                                 },
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.requiredSize(42.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (isDark) Color(0xFFFFD54F) else Color(0xFF8A6500)),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, (if (isDark) Color(0xFFFFD54F) else Color(0xFF8A6500)).copy(alpha = 0.6f))
+                                modifier = Modifier.requiredSize(48.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalDsColors.current.statusWarningStrong),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, (LocalDsColors.current.statusWarningStrong).copy(alpha = 0.6f))
                             ) {
                                 Icon(Icons.Filled.Language, contentDescription = "TeksteShqip", modifier = Modifier.size(20.dp))
                             }
@@ -3980,13 +3981,13 @@ private fun FullPlayerLyricsView(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.45f),
+                            color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f),
                             modifier = Modifier.padding(2.dp)
                         ) {
                             val srcText = when (lyricsData.source) {
-                                LyricsSource.EMBEDDED_FILE -> "Embedded in File"
-                                LyricsSource.NAVIDROME_SERVER -> "Navidrome Server"
-                                LyricsSource.ONLINE_LRCLIB -> "LrcLib Synced"
+                                LyricsSource.EMBEDDED_FILE -> NaviromStrings.get("lyrics_source_embedded", appLanguage)
+                                LyricsSource.NAVIDROME_SERVER -> NaviromStrings.get("lyrics_source_server", appLanguage)
+                                LyricsSource.ONLINE_LRCLIB -> NaviromStrings.get("lyrics_source_lrclib", appLanguage)
                                 LyricsSource.ONLINE_TEKSTESHQIP -> "TeksteShqip"
                                 LyricsSource.NOT_FOUND -> ""
                             }
@@ -4001,7 +4002,7 @@ private fun FullPlayerLyricsView(
 
                         Surface(
                             shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.45f),
+                            color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f),
                             modifier = Modifier.clickable {
                                 if (teksteShqipUrlInput.isBlank()) {
                                     if (track.artist.contains("leonora", ignoreCase = true) ||
@@ -4020,13 +4021,13 @@ private fun FullPlayerLyricsView(
                                 Icon(
                                     Icons.Filled.Language,
                                     contentDescription = null,
-                                    tint = Color(0xFFFFD54F),
+                                    tint = LocalDsColors.current.statusWarningStrong,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     "TeksteShqip",
-                                    color = Color(0xFFFFD54F),
+                                    color = LocalDsColors.current.statusWarningStrong,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -4163,8 +4164,8 @@ private fun FullPlayerLyricsView(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = if (playbackState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = "Play/Pause",
-                            tint = if (isDark) Color.Black else Color.White
+                            contentDescription = NaviromStrings.get("cd_play_pause", appLanguage),
+                            tint = LocalDsColors.current.textInverse
                         )
                     }
                 }
@@ -4190,11 +4191,11 @@ private fun FullPlayerLyricsView(
 
                 Surface(
                     shape = CircleShape,
-                    color = Color(0xFF2C2C2C),
+                    color = LocalDsColors.current.bgSubtle,
                     modifier = Modifier.size(48.dp).clickable { onOpenQueue() }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.QueueMusic, contentDescription = "Queue", tint = Color.White)
+                        Icon(Icons.Filled.QueueMusic, contentDescription = NaviromStrings.get("cd_queue", appLanguage), tint = LocalDsColors.current.textPrimary)
                     }
                 }
             }
@@ -4266,8 +4267,8 @@ private fun SecondaryPlayerDeckView(
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = if (isDark) Color(0xFF141414) else Color(0xFFF3F4F6),
-        border = BorderStroke(1.dp, if (isDark) Color(0xFF2E2E2E) else Color(0xFFE5E7EB)),
+        color = LocalDsColors.current.bgSubtle,
+        border = BorderStroke(1.dp, LocalDsColors.current.borderSubtle),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("secondary_player_deck")
@@ -4466,7 +4467,7 @@ private fun SecondaryPlayerDeckView(
                         colors = SliderDefaults.colors(
                             thumbColor = MaterialTheme.colorScheme.secondary,
                             activeTrackColor = MaterialTheme.colorScheme.secondary,
-                            inactiveTrackColor = if (isDark) Color(0xFF333333) else Color(0xFFE5E7EB)
+                            inactiveTrackColor = LocalDsColors.current.borderDefault
                         )
                     )
 
@@ -4605,7 +4606,7 @@ private fun SecondaryPlayerDeckView(
                             colors = SliderDefaults.colors(
                                 thumbColor = MaterialTheme.colorScheme.secondary,
                                 activeTrackColor = MaterialTheme.colorScheme.secondary,
-                                inactiveTrackColor = if (isDark) Color(0xFF333333) else Color(0xFFE5E7EB)
+                                inactiveTrackColor = LocalDsColors.current.borderDefault
                             )
                         )
                     }

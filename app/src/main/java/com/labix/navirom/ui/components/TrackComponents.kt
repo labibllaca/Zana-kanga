@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -688,7 +687,8 @@ private fun TrackListItemContent(
         label = "trackItemScale"
     )
 
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val ds = LocalDsColors.current
+    val isDark = ds.isDark
 
     Surface(
         modifier = modifier
@@ -719,10 +719,10 @@ private fun TrackListItemContent(
         color = when {
             isSelected -> MaterialTheme.colorScheme.primaryContainer
             isCurrentTrack -> {
-                if (isDark) Color(0xFF18181A) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                if (isDark) ds.bgSubtle else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
             }
             else -> {
-                if (isDark) Color(0xFF0A0A0A) else MaterialTheme.colorScheme.surface
+                ds.bgSurface
             }
         },
         tonalElevation = 0.dp,
@@ -732,10 +732,10 @@ private fun TrackListItemContent(
             color = when {
                 isSelected -> MaterialTheme.colorScheme.primary
                 isCurrentTrack -> {
-                    if (isDark) Color.White else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                    if (isDark) ds.borderStrong else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
                 }
                 else -> {
-                    if (isDark) Color(0xFF222222) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+                    if (isDark) ds.borderDefault else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
                 }
             }
         )
@@ -909,7 +909,7 @@ private fun TrackListItemContent(
 
             IconButton(
                 onClick = onToggleFavorite,
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
@@ -928,7 +928,7 @@ private fun TrackListItemContent(
             Box {
                 IconButton(
                     onClick = { onShowMenuChange(true) },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.MoreVert,
@@ -1004,7 +1004,8 @@ fun AlbumCard(
         label = "albumCardScale"
     )
 
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val ds = LocalDsColors.current
+    val isDark = ds.isDark
 
     Card(
         modifier = modifier
@@ -1031,7 +1032,7 @@ fun AlbumCard(
         colors = CardDefaults.cardColors(
             containerColor = when {
                 isSelected -> MaterialTheme.colorScheme.primaryContainer
-                isDark -> Color(0xFF0D0D0D)
+                isDark -> ds.bgSurface
                 else -> MaterialTheme.colorScheme.surface
             }
         ),
@@ -1040,7 +1041,7 @@ fun AlbumCard(
             width = if (isSelected) 2.dp else 1.dp,
             color = when {
                 isSelected -> MaterialTheme.colorScheme.primary
-                isDark -> Color(0xFF262626)
+                isDark -> ds.borderDefault
                 else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
             }
         )
@@ -1154,7 +1155,8 @@ fun ArtistCard(
         label = "artistCardScale"
     )
 
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val ds = LocalDsColors.current
+    val isDark = ds.isDark
 
     Card(
         modifier = modifier
@@ -1181,7 +1183,7 @@ fun ArtistCard(
         colors = CardDefaults.cardColors(
             containerColor = when {
                 isSelected -> MaterialTheme.colorScheme.primaryContainer
-                isDark -> Color(0xFF0D0D0D)
+                isDark -> ds.bgSurface
                 else -> MaterialTheme.colorScheme.surface
             }
         ),
@@ -1190,7 +1192,7 @@ fun ArtistCard(
             width = if (isSelected) 2.dp else 1.dp,
             color = when {
                 isSelected -> MaterialTheme.colorScheme.primary
-                isDark -> Color(0xFF262626)
+                isDark -> ds.borderDefault
                 else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
             }
         )
@@ -1203,7 +1205,7 @@ fun ArtistCard(
                 modifier = Modifier
                     .size(92.dp)
                     .clip(CircleShape)
-                    .background(if (isDark) Color(0xFF1C1C1E) else MaterialTheme.colorScheme.primaryContainer),
+                    .background(if (isDark) ds.bgSubtle else MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 if (artist.coverArtUrl.isNotBlank()) {
@@ -1276,7 +1278,8 @@ fun PlaylistCard(
         label = "playlistCardScale"
     )
 
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val ds = LocalDsColors.current
+    val isDark = ds.isDark
 
     Card(
         modifier = modifier
@@ -1289,9 +1292,9 @@ fun PlaylistCard(
             .clickable(interactionSource = interactionSource, indication = null) { onClick() }
             .testTag("playlist_card_${playlist.id}"),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = if (isDark) Color(0xFF0D0D0D) else MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = ds.bgSurface),
         elevation = if (isDark) CardDefaults.cardElevation(0.dp, 0.dp) else CardDefaults.cardElevation(defaultElevation = 2.dp, pressedElevation = 1.dp),
-        border = BorderStroke(1.dp, if (isDark) Color(0xFF262626) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+        border = BorderStroke(1.dp, if (isDark) ds.borderSubtle else MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
             modifier = Modifier
@@ -1404,7 +1407,8 @@ fun SleekFeatureCard(
         label = "sleekFeatureCardScale"
     )
 
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val ds = LocalDsColors.current
+    val isDark = ds.isDark
 
     Card(
         modifier = modifier
@@ -1417,9 +1421,9 @@ fun SleekFeatureCard(
             .clip(RoundedCornerShape(20.dp))
             .clickable(interactionSource = interactionSource, indication = null) { onClick() },
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = if (isDark) Color(0xFF0D0D0D) else MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = ds.bgSurface),
         elevation = if (isDark) CardDefaults.cardElevation(0.dp, 0.dp) else CardDefaults.cardElevation(defaultElevation = 2.dp, pressedElevation = 1.dp),
-        border = BorderStroke(1.dp, if (isDark) Color(0xFF262626) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+        border = BorderStroke(1.dp, if (isDark) ds.borderSubtle else MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier

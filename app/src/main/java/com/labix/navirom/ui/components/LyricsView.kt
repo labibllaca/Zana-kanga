@@ -254,7 +254,7 @@ fun LyricsView(
                         ) {
                             Icon(
                                 imageVector = if (autoScrollEnabled) Icons.Filled.Lock else Icons.Outlined.LockOpen,
-                                contentDescription = "Auto scroll lock",
+                                contentDescription = NaviromStrings.get("cd_auto_scroll_lock", appLanguage),
                                 tint = if (autoScrollEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )

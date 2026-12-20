@@ -43,6 +43,7 @@ import com.labix.navirom.ui.AppLanguage
 import com.labix.navirom.ui.NaviromStrings
 import com.labix.navirom.ui.util.rememberNaviromHaptics
 import com.labix.ui.theme.AccentEmerald
+import com.labix.ui.theme.LocalDsColors
 import kotlinx.coroutines.launch
 import com.labix.ui.theme.PoppinsFamily
 
@@ -454,7 +455,8 @@ private fun OnboardingTourContent(
     val coroutineScope = rememberCoroutineScope()
     val haptics = rememberNaviromHaptics()
 
-    val slides = remember {
+    val dsColors = LocalDsColors.current
+    val slides = remember(dsColors) {
         listOf(
             OnboardingSlideData(
                 titleKey = "onboard_slide1_title",
@@ -463,7 +465,7 @@ private fun OnboardingTourContent(
                 featureKeys = listOf("onboard_slide1_feat1", "onboard_slide1_feat2", "onboard_slide1_feat3"),
                 primaryIcon = Icons.Filled.CloudSync,
                 secondaryIcon = Icons.Filled.Folder,
-                accentColor = Color(0xFF3B82F6)
+                accentColor = dsColors.actionPrimaryDefault
             ),
             OnboardingSlideData(
                 titleKey = "onboard_slide2_title",
@@ -472,7 +474,7 @@ private fun OnboardingTourContent(
                 featureKeys = listOf("onboard_slide2_feat1", "onboard_slide2_feat2", "onboard_slide2_feat3"),
                 primaryIcon = Icons.Filled.Album,
                 secondaryIcon = Icons.Filled.Tune,
-                accentColor = Color(0xFFD97706)
+                accentColor = dsColors.statusWarningStrong
             ),
             OnboardingSlideData(
                 titleKey = "onboard_slide3_title",
@@ -481,7 +483,7 @@ private fun OnboardingTourContent(
                 featureKeys = listOf("onboard_slide3_feat1", "onboard_slide3_feat2", "onboard_slide3_feat3"),
                 primaryIcon = Icons.Filled.Lyrics,
                 secondaryIcon = Icons.Filled.QueueMusic,
-                accentColor = Color(0xFF8B5CF6)
+                accentColor = dsColors.statusInfoStrong
             ),
             OnboardingSlideData(
                 titleKey = "onboard_slide4_title",
@@ -490,7 +492,7 @@ private fun OnboardingTourContent(
                 featureKeys = listOf("onboard_slide4_feat1", "onboard_slide4_feat2", "onboard_slide4_feat3"),
                 primaryIcon = Icons.Filled.Shuffle,
                 secondaryIcon = Icons.Filled.Devices,
-                accentColor = Color(0xFF10B981)
+                accentColor = dsColors.statusSuccessStrong
             )
         )
     }

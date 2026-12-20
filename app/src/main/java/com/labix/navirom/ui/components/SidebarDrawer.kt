@@ -30,6 +30,7 @@ import com.labix.navirom.data.api.dto.MusicFolderDto
 import com.labix.navirom.data.local.LocalMusicFolder
 import com.labix.navirom.player.wlan.*
 import com.labix.navirom.ui.NaviromTab
+import com.labix.ui.theme.LocalDsColors
 import com.labix.ui.theme.PoppinsFamily
 
 @Composable
@@ -62,9 +63,10 @@ fun LibrariesSidebarContent(
     val activeLocalFolderCount = localFolders.count { !disabledLocalFolderIds.contains(it.id) }
     val displayName = if (profileName.isNotBlank()) profileName.trim() else "User"
 
+    val dsColors = LocalDsColors.current
     ModalDrawerSheet(
-        modifier = Modifier.width(330.dp).testTag("libraries_sidebar_drawer"),
-        drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+        modifier = Modifier.width(320.dp).testTag("libraries_sidebar_drawer"),
+        drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
         drawerContainerColor = MaterialTheme.colorScheme.surface,
         drawerTonalElevation = 0.dp
     ) {
@@ -93,7 +95,7 @@ fun LibrariesSidebarContent(
                 IconButton(
                     onClick = onCloseSidebar,
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(48.dp)
                         .align(Alignment.CenterEnd)
                         .testTag("close_libraries_sidebar_btn")
                 ) {
@@ -420,7 +422,7 @@ fun LibrariesSidebarContent(
                                 modifier = Modifier
                                     .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(if (serverConnected) Color(0xFF2D7A4F) else MaterialTheme.colorScheme.error)
+                                    .background(if (serverConnected) dsColors.statusSuccessStrong else MaterialTheme.colorScheme.error)
                             )
                             Text(
                                 text = if (serverConnected) "Navidrome Online" else "Offline / Local",
@@ -438,7 +440,7 @@ fun LibrariesSidebarContent(
                         onCloseSidebar()
                     },
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)

@@ -40,7 +40,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -73,44 +72,13 @@ import com.labix.navirom.ui.util.rememberNaviromHaptics
 import com.labix.navirom.ui.util.searchAndRank
 import com.labix.navirom.ui.util.sortOptions
 import com.labix.ui.theme.*
+import com.labix.navirom.ui.layout.CardMaxWidth
 
 import com.labix.navirom.ui.components.ArtistDetailView
-import com.labix.navirom.ui.components.CloudServerOnly
 import com.labix.ui.theme.PoppinsFamily
-
-/** Which titles the library shows: everything, local files only, or server files only. */
-enum class LibrarySourceFilter {
-    ALL,
-    LOCAL,
-    SERVER;
-
-    fun next(): LibrarySourceFilter = when (this) {
-        ALL -> LOCAL
-        LOCAL -> SERVER
-        SERVER -> ALL
-    }
-
-    /** [isLocal] is true when the title also exists in the scanned local files. */
-    fun matches(isLocal: Boolean): Boolean = when (this) {
-        ALL -> true
-        LOCAL -> isLocal
-        SERVER -> !isLocal
-    }
-
-    val labelKey: String
-        get() = when (this) {
-            ALL -> "all_titles_online_local"
-            LOCAL -> "local_only_titles"
-            SERVER -> "server_only_titles"
-        }
-
-    val icon: ImageVector
-        get() = when (this) {
-            ALL -> Icons.Filled.Cloud
-            LOCAL -> Icons.Filled.CloudOff
-            SERVER -> CloudServerOnly
-        }
-}
+import com.labix.navirom.data.api.ServerLibraryBrowseState
+import com.labix.navirom.data.api.ServerLibraryCategory
+import com.labix.navirom.data.api.ServerAlbumSort
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -181,6 +149,13 @@ fun LibraryScreen(
     onDeselectAllLocalFolders: () -> Unit = {},
     isScanningLocalAudio: Boolean = false,
     onScanLocalAudio: () -> Unit = {},
+    serverLibraryState: ServerLibraryBrowseState = ServerLibraryBrowseState(),
+    combinedServerSearchState: ServerLibraryBrowseState = ServerLibraryBrowseState(),
+    onOpenServerLibrary: (ServerLibraryCategory, String, ServerAlbumSort) -> Unit = { _, _, _ -> },
+    onLoadMoreServerLibrary: () -> Unit = {},
+    onRetryServerLibrary: () -> Unit = {},
+    onSearchCombinedServerSongs: (String) -> Unit = {},
+    onLoadMoreCombinedServerSongs: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     fun str(key: String): String = NaviromStrings.get(key, appLanguage)
@@ -214,7 +189,6 @@ fun LibraryScreen(
     }
 
     var showFolderSwitcherDialog by remember { mutableStateOf(false) }
-    var sourceFilter by remember { mutableStateOf(LibrarySourceFilter.ALL) }
 
     val focusManager = LocalFocusManager.current
     var localSearchQuery by rememberSaveable { mutableStateOf("") }
@@ -228,6 +202,18 @@ fun LibraryScreen(
         if (subTab != LibrarySubTab.LIBRARIES) {
             isLocalSearchExpanded = false
             focusManager.clearFocus()
+        }
+    }
+    LaunchedEffect(subTab, selectedMusicFolderIds, serverLibraryState.category, serverLibraryState.query) {
+        if (subTab == LibrarySubTab.SERVER) {
+            onOpenServerLibrary(serverLibraryState.category, serverLibraryState.query, serverLibraryState.albumSort)
+        }
+    }
+    LaunchedEffect(subTab, localSearchQuery, selectedMusicFolderIds) {
+        if (subTab == LibrarySubTab.OVERVIEW || subTab == LibrarySubTab.QUICK_MIX) {
+            onSearchCombinedServerSongs(localSearchQuery)
+        } else {
+            onSearchCombinedServerSongs("")
         }
     }
     var localFolderSort by rememberSaveable { mutableStateOf(LocalFilesSubTab.FOLDERS.defaultSortOrder()) }
@@ -352,7 +338,7 @@ fun LibraryScreen(
     val hasLocalMusic = localTracks.isNotEmpty() || librarySongs.isNotEmpty() || localFolders.isNotEmpty()
     val hasServerMusic = albums.isNotEmpty() || artists.isNotEmpty() || quickMixTracks.isNotEmpty() || musicFolders.isNotEmpty()
 
-    if (!hasLocalMusic && !hasServerMusic) {
+    if (!hasLocalMusic && !hasServerMusic && subTab != LibrarySubTab.SERVER) {
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -360,7 +346,7 @@ fun LibraryScreen(
             contentAlignment = Alignment.Center
         ) {
             Card(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
                 modifier = Modifier.fillMaxWidth().padding(16.dp)
             ) {
@@ -420,21 +406,8 @@ fun LibraryScreen(
         return
     }
 
-    val localAlbumNames = remember(localTracks) {
-        localTracks.map { it.album.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
-    }
-    val localTrackIds = remember(localTracks) { localTracks.map { it.id }.toSet() }
-
-    // Applies the header source filter to any track list (local copies merged for LOCAL, stripped for SERVER).
-    fun scopeSongs(tracks: List<NaviromTrack>): List<NaviromTrack> = when (sourceFilter) {
-        LibrarySourceFilter.ALL -> tracks
-        LibrarySourceFilter.LOCAL ->
-            (localTracks + tracks.filter { it.id in localTrackIds }).distinctBy { it.id }
-        LibrarySourceFilter.SERVER -> tracks.filter { it.id !in localTrackIds }
-    }
-
-    fun albumMatchesSource(album: NaviromAlbum): Boolean =
-        sourceFilter.matches(localAlbumNames.contains(album.name.trim().lowercase()))
+    fun scopeSongs(tracks: List<NaviromTrack>): List<NaviromTrack> = tracks.distinctBy { it.id }
+    fun albumMatchesSource(@Suppress("UNUSED_PARAMETER") album: NaviromAlbum): Boolean = true
 
     val isAllLibrariesSelected = selectedMusicFolderIds.isEmpty() || (musicFolders.isNotEmpty() && selectedMusicFolderIds.size >= musicFolders.size)
 
@@ -448,18 +421,18 @@ fun LibraryScreen(
             GreetingHeader(
                 profileName = profileName,
                 appLanguage = appLanguage,
-                sourceFilter = sourceFilter,
-                onCycleSourceFilter = {
-                    haptics.click()
-                    sourceFilter = sourceFilter.next()
-                },
-                showSortButton = true,
+                showSortButton = subTab != LibrarySubTab.SERVER,
                 sortOptions = localSubTab.sortOptions(),
                 selectedSortOrder = activeLocalSort,
                 onSortSelected = ::setActiveLocalSort,
-                showSearchButton = true,
+                showSearchButton = subTab != LibrarySubTab.SERVER,
                 searchQuery = localSearchQuery,
-                onSearchQueryChange = { localSearchQuery = it },
+                onSearchQueryChange = {
+                    localSearchQuery = it
+                    if (subTab == LibrarySubTab.OVERVIEW || subTab == LibrarySubTab.QUICK_MIX) {
+                        onSearchCombinedServerSongs(it)
+                    }
+                },
                 isSearchExpanded = isLocalSearchExpanded,
                 onSearchExpandedChange = { isLocalSearchExpanded = it }
             )
@@ -488,22 +461,16 @@ fun LibraryScreen(
                     testTag = "tab_local_files"
                 )
                 EditorialSubTabItem(
-                    title = str("newly_added_title"),
-                    isSelected = subTab == LibrarySubTab.NEWEST,
-                    onClick = { onSubTabSelected(LibrarySubTab.NEWEST) },
-                    testTag = "tab_newest"
+                    title = "Server",
+                    isSelected = subTab == LibrarySubTab.SERVER,
+                    onClick = { onSubTabSelected(LibrarySubTab.SERVER) },
+                    testTag = "tab_server"
                 )
                 EditorialSubTabItem(
                     title = str("subtab_quick_mix"),
                     isSelected = subTab == LibrarySubTab.QUICK_MIX,
                     onClick = { onSubTabSelected(LibrarySubTab.QUICK_MIX) },
                     testTag = "tab_quick_mix"
-                )
-                EditorialSubTabItem(
-                    title = if (recentlyPlayedTracks.isNotEmpty()) "${str("subtab_recent")} (${scopeSongs(recentlyPlayedTracks).size})" else str("subtab_recent"),
-                    isSelected = subTab == LibrarySubTab.RECENT,
-                    onClick = { onSubTabSelected(LibrarySubTab.RECENT) },
-                    testTag = "tab_recent"
                 )
             }
 
@@ -530,6 +497,26 @@ fun LibraryScreen(
             ) { activeSubTab ->
                 when (activeSubTab) {
                     LibrarySubTab.OVERVIEW -> {
+                    if (localSearchQuery.isNotBlank()) {
+                        CombinedLibrarySearchContent(
+                            query = localSearchQuery,
+                            appLanguage = appLanguage,
+                            localTracks = localTracks,
+                            serverState = combinedServerSearchState,
+                            currentTrack = currentTrack,
+                            isPlaying = isPlaying,
+                            downloadStatuses = downloadStatuses,
+                            downloadProgresses = downloadProgresses,
+                            favoriteIds = favoriteIds,
+                            miniPlayerVisible = miniPlayerVisible,
+                            onLoadMore = onLoadMoreCombinedServerSongs,
+                            onTrackClick = onTrackClick,
+                            onToggleFavorite = onToggleFavorite,
+                            onDownloadTrack = onDownloadTrack,
+                            onPlayNext = onPlayNext,
+                            onAddToQueue = onAddToQueue
+                        )
+                    } else {
                     // Overview Dashboard with the 4 requested groups:
                     // 1. Recent Played Songs
                     // 2. Recent Added (Albums & Tracks)
@@ -565,7 +552,7 @@ fun LibraryScreen(
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
                                             color = MaterialTheme.colorScheme.primaryContainer,
-                                            modifier = Modifier.size(32.dp)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
@@ -590,14 +577,6 @@ fun LibraryScreen(
                                         }
                                     }
 
-                                    if (overviewRecentTracks.isNotEmpty()) {
-                                        TextButton(
-                                            onClick = { onSubTabSelected(LibrarySubTab.RECENT) },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                        ) {
-                                            Text(str("see_all"), style = MaterialTheme.typography.labelMedium)
-                                        }
-                                    }
                                 }
 
                                 Spacer(modifier = Modifier.height(10.dp))
@@ -630,7 +609,7 @@ fun LibraryScreen(
                                                             Box(
                                                                 modifier = Modifier
                                                                     .matchParentSize()
-                                                                    .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
+                                                                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
                                                                 contentAlignment = Alignment.Center
                                                             ) {
                                                                 Icon(
@@ -679,7 +658,7 @@ fun LibraryScreen(
                                                 imageVector = Icons.Outlined.History,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(32.dp)
+                                                modifier = Modifier.size(48.dp)
                                             )
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
@@ -717,7 +696,7 @@ fun LibraryScreen(
                                             Surface(
                                                 shape = RoundedCornerShape(8.dp),
                                                 color = MaterialTheme.colorScheme.secondaryContainer,
-                                                modifier = Modifier.size(32.dp)
+                                                modifier = Modifier.size(48.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
@@ -742,12 +721,6 @@ fun LibraryScreen(
                                             }
                                         }
 
-                                        TextButton(
-                                            onClick = { onSubTabSelected(LibrarySubTab.NEWEST) },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                        ) {
-                                            Text(str("see_all"), style = MaterialTheme.typography.labelMedium)
-                                        }
                                     }
 
                                     Spacer(modifier = Modifier.height(10.dp))
@@ -787,7 +760,7 @@ fun LibraryScreen(
                                             Surface(
                                                 shape = RoundedCornerShape(8.dp),
                                                 color = MaterialTheme.colorScheme.tertiaryContainer,
-                                                modifier = Modifier.size(32.dp)
+                                                modifier = Modifier.size(48.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
@@ -850,7 +823,7 @@ fun LibraryScreen(
                                             Surface(
                                                 shape = RoundedCornerShape(8.dp),
                                                 color = MaterialTheme.colorScheme.primaryContainer,
-                                                modifier = Modifier.size(32.dp)
+                                                modifier = Modifier.size(48.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
@@ -877,7 +850,7 @@ fun LibraryScreen(
 
                                         IconButton(
                                             onClick = onRefreshRandomAlbums,
-                                            modifier = Modifier.size(36.dp)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Filled.Refresh,
@@ -924,7 +897,7 @@ fun LibraryScreen(
                                             Surface(
                                                 shape = RoundedCornerShape(8.dp),
                                                 color = MaterialTheme.colorScheme.primaryContainer,
-                                                modifier = Modifier.size(32.dp)
+                                                modifier = Modifier.size(48.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
@@ -961,7 +934,7 @@ fun LibraryScreen(
                                             }
                                             IconButton(
                                                 onClick = { onShuffleAll(localTracks) },
-                                                modifier = Modifier.size(36.dp)
+                                                modifier = Modifier.size(48.dp)
                                             ) {
                                                 Icon(Icons.Filled.Shuffle, contentDescription = str("btn_shuffle_all"), tint = MaterialTheme.colorScheme.primary)
                                             }
@@ -997,7 +970,7 @@ fun LibraryScreen(
                                                             Box(
                                                                 modifier = Modifier
                                                                     .matchParentSize()
-                                                                    .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
+                                                                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
                                                                 contentAlignment = Alignment.Center
                                                             ) {
                                                                 Icon(
@@ -1031,6 +1004,7 @@ fun LibraryScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
                 LibrarySubTab.LIBRARIES -> {
@@ -1071,6 +1045,31 @@ fun LibraryScreen(
                         onOpenNfcStickers = onOpenNfcStickers
                     )
                 }
+                LibrarySubTab.SERVER -> {
+                    ServerFilesContent(
+                        state = serverLibraryState,
+                        appLanguage = appLanguage,
+                        currentTrack = currentTrack,
+                        isPlaying = isPlaying,
+                        downloadStatuses = downloadStatuses,
+                        downloadProgresses = downloadProgresses,
+                        favoriteIds = favoriteIds,
+                        miniPlayerVisible = miniPlayerVisible,
+                        allowGlobalAlbumSort = selectedMusicFolderIds.size <= 1 || "__ALL__" in selectedMusicFolderIds,
+                        onOpen = onOpenServerLibrary,
+                        onLoadMore = onLoadMoreServerLibrary,
+                        onRetry = onRetryServerLibrary,
+                        onTrackClick = onTrackClick,
+                        onSelectAlbum = { onSelectAlbum(it) },
+                        onSelectArtist = onSelectArtist,
+                        onToggleFavorite = onToggleFavorite,
+                        onDownloadTrack = onDownloadTrack,
+                        onPlayNext = onPlayNext,
+                        onAddToQueue = onAddToQueue,
+                        onAddAlbumsToQueue = onAddAlbumsToQueue,
+                        onAddArtistsToQueue = onAddArtistsToQueue
+                    )
+                }
                 LibrarySubTab.RECENT -> {
                     val scopedRecent = searchAndRank(scopeSongs(recentlyPlayedTracks), localSearchQuery) { t ->
                         listOf(normalizeSearchText(t.title), normalizeSearchText(t.artist), normalizeSearchText(t.album))
@@ -1082,9 +1081,9 @@ fun LibraryScreen(
                     ) {
                         item {
                             Card(
-                                shape = RoundedCornerShape(24.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().widthIn(max = CardMaxWidth)
                             ) {
                                 Column(modifier = Modifier.padding(20.dp)) {
                                     Row(
@@ -1094,7 +1093,7 @@ fun LibraryScreen(
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
                                             color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(36.dp)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
@@ -1132,7 +1131,7 @@ fun LibraryScreen(
                                                 onClick = { onPlayAll(scopedRecent) },
                                                 shape = CircleShape,
                                                 contentPadding = PaddingValues(0.dp),
-                                                modifier = Modifier.size(44.dp)
+                                                modifier = Modifier.size(48.dp)
                                             ) {
                                                 Icon(Icons.Filled.PlayArrow, contentDescription = str("play_all"), modifier = Modifier.size(20.dp))
                                             }
@@ -1140,7 +1139,7 @@ fun LibraryScreen(
                                                 onClick = { onShuffleAll(scopedRecent) },
                                                 shape = CircleShape,
                                                 contentPadding = PaddingValues(0.dp),
-                                                modifier = Modifier.size(44.dp)
+                                                modifier = Modifier.size(48.dp)
                                             ) {
                                                 Icon(Icons.Filled.Shuffle, contentDescription = str("shuffle_all"), modifier = Modifier.size(20.dp))
                                             }
@@ -1217,11 +1216,11 @@ fun LibraryScreen(
                     // Hero Banner for Newly Added
                     item {
                         Card(
-                            shape = RoundedCornerShape(24.dp),
+                            shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.primaryContainer
                             ),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().widthIn(max = CardMaxWidth)
                         ) {
                             Column(modifier = Modifier.padding(20.dp)) {
                                 Row(
@@ -1231,7 +1230,7 @@ fun LibraryScreen(
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
                                         color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(36.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
@@ -1271,7 +1270,7 @@ fun LibraryScreen(
                                         },
                                         shape = CircleShape,
                                         contentPadding = PaddingValues(0.dp),
-                                        modifier = Modifier.size(44.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(Icons.Filled.PlayArrow, contentDescription = str("play_all"), modifier = Modifier.size(20.dp))
                                     }
@@ -1282,7 +1281,7 @@ fun LibraryScreen(
                                         },
                                         shape = CircleShape,
                                         contentPadding = PaddingValues(0.dp),
-                                        modifier = Modifier.size(44.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(Icons.Filled.Shuffle, contentDescription = str("shuffle_all"), modifier = Modifier.size(20.dp))
                                     }
@@ -1376,11 +1375,23 @@ fun LibraryScreen(
 
             LibrarySubTab.GENRES,
             LibrarySubTab.QUICK_MIX -> {
-                val scopedQuickMix = searchAndRank(scopeSongs(quickMixTracks), localSearchQuery) { t ->
+                val scopedQuickMix = searchAndRank(
+                    scopeSongs(quickMixTracks + localTracks + combinedServerSearchState.songs.items),
+                    localSearchQuery
+                ) { t ->
                     listOf(normalizeSearchText(t.title), normalizeSearchText(t.artist), normalizeSearchText(t.album))
                 }
-                val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                val localTrackIds = remember(localTracks) { localTracks.mapTo(mutableSetOf()) { it.id } }
+                val isDark = LocalDsColors.current.isDark
+                val quickMixListState = rememberLazyListState()
+                LaunchedEffect(localSearchQuery, quickMixListState.firstVisibleItemIndex, quickMixListState.layoutInfo.totalItemsCount) {
+                    val lastVisible = quickMixListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    if (localSearchQuery.trim().length >= 2 && combinedServerSearchState.songs.hasMore && scopedQuickMix.isNotEmpty() && lastVisible >= scopedQuickMix.size - 8) {
+                        onLoadMoreCombinedServerSongs()
+                    }
+                }
                 LazyColumn(
+                    state = quickMixListState,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 80.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize()
@@ -1487,21 +1498,49 @@ fun LibraryScreen(
                     }
 
                     // Track items
+                    if (localSearchQuery.trim().length == 1) {
+                        item {
+                            Text(
+                                str("server_search_minimum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
                     items(scopedQuickMix, key = { it.id }) { track ->
-                        TrackListItem(
-                            track = track,
-                            isPlaying = isPlaying,
-                            isCurrentTrack = currentTrack?.id == track.id,
-                            downloadStatus = downloadStatuses[track.id] ?: DownloadStatus.NOT_DOWNLOADED,
-                            downloadProgress = downloadProgresses[track.id],
-                            isFavorite = favoriteIds.contains(track.id),
-                            trackList = scopedQuickMix,
-                            onTrackClick = { onTrackClick(track, scopedQuickMix) },
-                            onToggleFavorite = { onToggleFavorite(track.id) },
-                            onDownloadClick = { onDownloadTrack(track) },
-                            onPlayNext = { onPlayNext(track) },
-                            onAddToQueue = { onAddToQueue(track) }
-                        )
+                        Column {
+                            Text(
+                                str(if (track.id in localTrackIds) "source_local" else "source_server"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 12.dp)
+                            )
+                            TrackListItem(
+                                track = track,
+                                isPlaying = isPlaying,
+                                isCurrentTrack = currentTrack?.id == track.id,
+                                downloadStatus = downloadStatuses[track.id] ?: DownloadStatus.NOT_DOWNLOADED,
+                                downloadProgress = downloadProgresses[track.id],
+                                isFavorite = favoriteIds.contains(track.id),
+                                trackList = scopedQuickMix,
+                                onTrackClick = { onTrackClick(track, scopedQuickMix) },
+                                onToggleFavorite = { onToggleFavorite(track.id) },
+                                onDownloadClick = { onDownloadTrack(track) },
+                                onPlayNext = { onPlayNext(track) },
+                                onAddToQueue = { onAddToQueue(track) }
+                            )
+                        }
+                    }
+                    if (combinedServerSearchState.songs.isLoadingMore) {
+                        item { CircularProgressIndicator(Modifier.padding(16.dp)) }
+                    }
+                    if (combinedServerSearchState.songs.error != null) {
+                        item {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                                Text(combinedServerSearchState.songs.error.orEmpty(), color = MaterialTheme.colorScheme.error)
+                                TextButton(onClick = onLoadMoreCombinedServerSongs) { Text(str("connection_retry")) }
+                            }
+                        }
                     }
                 }
             }
@@ -1715,7 +1754,7 @@ fun AlbumDetailView(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = NaviromStrings.get("cd_back", appLanguage),
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -1871,11 +1910,91 @@ fun AlbumDetailView(
 }
 
 @Composable
+private fun CombinedLibrarySearchContent(
+    query: String,
+    appLanguage: AppLanguage,
+    localTracks: List<NaviromTrack>,
+    serverState: ServerLibraryBrowseState,
+    currentTrack: NaviromTrack?,
+    isPlaying: Boolean,
+    downloadStatuses: Map<String, DownloadStatus>,
+    downloadProgresses: Map<String, Float>,
+    favoriteIds: List<String>,
+    miniPlayerVisible: Boolean,
+    onLoadMore: () -> Unit,
+    onTrackClick: (NaviromTrack, List<NaviromTrack>) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onDownloadTrack: (NaviromTrack) -> Unit,
+    onPlayNext: (NaviromTrack) -> Unit,
+    onAddToQueue: (NaviromTrack) -> Unit
+) {
+    val localMatches = remember(localTracks, query) {
+        searchAndRank(localTracks, query) { track ->
+            listOf(normalizeSearchText(track.title), normalizeSearchText(track.artist), normalizeSearchText(track.album))
+        }
+    }
+    val tracks = remember(localMatches, serverState.songs.items) {
+        (localMatches + serverState.songs.items).distinctBy { it.id }
+    }
+    val localIds = remember(localMatches) { localMatches.mapTo(mutableSetOf()) { it.id } }
+    val listState = rememberLazyListState()
+    LaunchedEffect(query, listState.firstVisibleItemIndex, listState.layoutInfo.totalItemsCount) {
+        val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        if (serverState.songs.hasMore && tracks.isNotEmpty() && lastVisible >= tracks.size - 8) onLoadMore()
+    }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (miniPlayerVisible) 112.dp else 24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (query.trim().length in 1 until 2) item {
+            Text(NaviromStrings.get("server_search_minimum", appLanguage), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        items(tracks, key = { "combined_${it.id}" }) { track ->
+            Column {
+                Text(
+                    if (track.id in localIds) "Local file" else "Server",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 12.dp, top = 2.dp)
+                )
+                TrackListItem(
+                    track = track,
+                    isPlaying = isPlaying && currentTrack?.id == track.id,
+                    isCurrentTrack = currentTrack?.id == track.id,
+                    downloadStatus = downloadStatuses[track.id] ?: DownloadStatus.NOT_DOWNLOADED,
+                    downloadProgress = downloadProgresses[track.id],
+                    isFavorite = track.id in favoriteIds,
+                    onTrackClick = { onTrackClick(track, tracks) },
+                    onToggleFavorite = { onToggleFavorite(track.id) },
+                    onDownloadClick = { onDownloadTrack(track) },
+                    onPlayNext = { onPlayNext(track) },
+                    onAddToQueue = { onAddToQueue(track) },
+                    trackList = tracks
+                )
+            }
+        }
+        if (serverState.songs.isLoading && tracks.isEmpty()) item {
+            CircularProgressIndicator(Modifier.padding(24.dp))
+        }
+        if (serverState.songs.error != null) item {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(serverState.songs.error.orEmpty(), color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = onLoadMore) { Text(NaviromStrings.get("connection_retry", appLanguage)) }
+            }
+        }
+        if (!serverState.songs.isLoading && tracks.isEmpty() && query.trim().length >= 2) item {
+            Text(NaviromStrings.get("search_no_results_generic", appLanguage), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (serverState.songs.isLoadingMore) item { CircularProgressIndicator(Modifier.padding(16.dp)) }
+    }
+}
+
+@Composable
 private fun GreetingHeader(
     profileName: String,
     appLanguage: AppLanguage,
-    sourceFilter: LibrarySourceFilter,
-    onCycleSourceFilter: () -> Unit,
     showSortButton: Boolean = false,
     sortOptions: List<LocalSortOrder> = emptyList(),
     selectedSortOrder: LocalSortOrder = LocalSortOrder.NAME_ASC,
@@ -2011,7 +2130,7 @@ private fun GreetingHeader(
                         ),
                         onClick = { onSearchExpandedChange(true) },
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .testTag("greeting_search_toggle")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -2036,7 +2155,7 @@ private fun GreetingHeader(
                             ),
                             onClick = { isSortMenuExpanded = true },
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(48.dp)
                                 .testTag("greeting_sort_toggle")
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -2075,33 +2194,6 @@ private fun GreetingHeader(
                     }
                 }
 
-                // Source filter: all sources -> local files only -> server files only
-                val isFilterActive = sourceFilter != LibrarySourceFilter.ALL
-                Surface(
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                    color = if (isFilterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        if (isFilterActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    onClick = onCycleSourceFilter,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .testTag("greeting_source_filter_toggle")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = sourceFilter.icon,
-                            contentDescription = str(sourceFilter.labelKey),
-                            tint = if (isFilterActive) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
             }
         }
     }

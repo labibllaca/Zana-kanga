@@ -352,6 +352,93 @@ class NaviromSubsonicClient(
         }
     }
 
+    suspend fun getServerSongsPage(
+        query: String,
+        offset: Int,
+        size: Int,
+        musicFolderId: String? = null
+    ): Result<PagedResult<NaviromTrack>> {
+        val params = serverSearchParams(query, musicFolderId).apply {
+            put("songCount", size.toString())
+            put("songOffset", offset.toString())
+            put("albumCount", "0")
+            put("artistCount", "0")
+        }
+        return executeRequest("search3.view", params) { root ->
+            val result = root.subsonicResponse?.searchResult3
+            val items = parseSearchResult(result).third
+            PagedResult(items, items.size == size)
+        }
+    }
+
+    suspend fun getServerAlbumsPage(
+        query: String,
+        offset: Int,
+        size: Int,
+        sort: ServerAlbumSort,
+        musicFolderId: String? = null
+    ): Result<PagedResult<NaviromAlbum>> {
+        if (query.isBlank()) {
+            val params = mutableMapOf(
+                "type" to if (sort == ServerAlbumSort.NAME) "alphabeticalByName" else "alphabeticalByArtist",
+                "size" to size.toString(),
+                "offset" to offset.toString()
+            )
+            musicFolderId?.let { params["musicFolderId"] = it }
+            return executeRequest("getAlbumList2.view", params) { root ->
+                val items = (root.subsonicResponse?.albumList2?.album ?: emptyList()).map { dto ->
+                    NaviromAlbum(
+                        id = dto.id,
+                        name = dto.name.ifBlank { dto.title ?: "Untitled Album" },
+                        artist = dto.artist ?: "Unknown Artist",
+                        artistId = dto.artistId ?: "",
+                        coverArt = dto.coverArt ?: "",
+                        coverArtUrl = getCoverArtUrl(dto.coverArt ?: dto.id),
+                        songCount = dto.songCount ?: 0,
+                        durationSeconds = dto.duration ?: 0,
+                        year = dto.year,
+                        genre = dto.genre ?: ""
+                    )
+                }
+                PagedResult(items, items.size == size)
+            }
+        }
+
+        val params = serverSearchParams(query, musicFolderId).apply {
+            put("songCount", "0")
+            put("albumCount", size.toString())
+            put("albumOffset", offset.toString())
+            put("artistCount", "0")
+        }
+        return executeRequest("search3.view", params) { root ->
+            val items = parseSearchResult(root.subsonicResponse?.searchResult3).second
+            PagedResult(items, items.size == size)
+        }
+    }
+
+    suspend fun getServerArtistsPage(
+        query: String,
+        offset: Int,
+        size: Int,
+        musicFolderId: String? = null
+    ): Result<PagedResult<NaviromArtist>> {
+        val params = serverSearchParams(query, musicFolderId).apply {
+            put("songCount", "0")
+            put("albumCount", "0")
+            put("artistCount", size.toString())
+            put("artistOffset", offset.toString())
+        }
+        return executeRequest("search3.view", params) { root ->
+            val items = parseSearchResult(root.subsonicResponse?.searchResult3).first
+            PagedResult(items, items.size == size)
+        }
+    }
+
+    private fun serverSearchParams(query: String, musicFolderId: String?): MutableMap<String, String> =
+        mutableMapOf("query" to query).apply {
+            musicFolderId?.let { put("musicFolderId", it) }
+        }
+
     suspend fun getAlbums(type: String = "newest", size: Int = 100): Result<List<NaviromAlbum>> {
         val params = mutableMapOf("type" to type, "size" to size.toString())
         activeMusicFolderId?.let { params["musicFolderId"] = it }

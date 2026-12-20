@@ -302,7 +302,7 @@ fun CoverQuickActionsSheet(
                                 },
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(Icons.Filled.Forward5, contentDescription = "+5m", modifier = Modifier.size(18.dp))
                             }
@@ -315,7 +315,7 @@ fun CoverQuickActionsSheet(
                                 },
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(Icons.Filled.Forward10, contentDescription = "+15m", modifier = Modifier.size(18.dp))
                             }
@@ -342,7 +342,7 @@ fun CoverQuickActionsSheet(
                                         onSetSleepTimer(mins, sleepTimerOptions)
                                     },
                                     shape = CircleShape,
-                                    modifier = Modifier.size(40.dp),
+                                    modifier = Modifier.size(48.dp),
                                     contentPadding = PaddingValues(0.dp)
                                 ) {
                                     Icon(
@@ -366,7 +366,7 @@ fun CoverQuickActionsSheet(
                                     onSetSleepTimer(remainingSongMins, sleepTimerOptions)
                                 },
                                 shape = CircleShape,
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(48.dp),
                                 contentPadding = PaddingValues(0.dp)
                             ) {
                                 Icon(
@@ -547,7 +547,7 @@ fun CoverQuickActionsSheet(
                         FilledTonalButton(
                             onClick = { executeJump((currentPosMs - 30_000L).coerceAtLeast(0L)) },
                             shape = CircleShape,
-                            modifier = Modifier.size(38.dp),
+                            modifier = Modifier.size(48.dp),
                             contentPadding = PaddingValues(0.dp)
                         ) {
                             Icon(Icons.Filled.Replay, contentDescription = NaviromStrings.get("jump_quick_rewind", appLanguage), modifier = Modifier.size(18.dp))
@@ -556,7 +556,7 @@ fun CoverQuickActionsSheet(
                         FilledTonalButton(
                             onClick = { executeJump((currentPosMs + 30_000L).coerceAtMost(totalDurationMs)) },
                             shape = CircleShape,
-                            modifier = Modifier.size(38.dp),
+                            modifier = Modifier.size(48.dp),
                             contentPadding = PaddingValues(0.dp)
                         ) {
                             Icon(Icons.Filled.Forward30, contentDescription = NaviromStrings.get("jump_quick_forward", appLanguage), modifier = Modifier.size(18.dp))
@@ -565,7 +565,7 @@ fun CoverQuickActionsSheet(
                         FilledTonalButton(
                             onClick = { executeJump(0L) },
                             shape = CircleShape,
-                            modifier = Modifier.size(38.dp),
+                            modifier = Modifier.size(48.dp),
                             contentPadding = PaddingValues(0.dp)
                         ) {
                             Icon(Icons.Filled.SkipPrevious, contentDescription = NaviromStrings.get("jump_quick_start", appLanguage), modifier = Modifier.size(18.dp))
@@ -574,7 +574,7 @@ fun CoverQuickActionsSheet(
                         FilledTonalButton(
                             onClick = { executeJump(totalDurationMs / 2L) },
                             shape = CircleShape,
-                            modifier = Modifier.size(38.dp),
+                            modifier = Modifier.size(48.dp),
                             contentPadding = PaddingValues(0.dp)
                         ) {
                             Icon(Icons.Filled.CenterFocusStrong, contentDescription = NaviromStrings.get("jump_quick_middle", appLanguage), modifier = Modifier.size(18.dp))
@@ -601,7 +601,7 @@ fun CoverQuickActionsSheet(
                             trailingIcon = {
                                 if (jumpInputText.isNotEmpty()) {
                                     IconButton(onClick = { jumpInputText = ""; jumpErrorText = null }) {
-                                        Icon(Icons.Filled.Clear, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Filled.Clear, contentDescription = NaviromStrings.get("cd_clear", appLanguage), modifier = Modifier.size(16.dp))
                                     }
                                 }
                             },
@@ -837,7 +837,7 @@ fun CoverQuickActionsSheet(
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(44.dp)
+                                    .height(48.dp)
                             ) {
                                 Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -860,7 +860,7 @@ fun CoverQuickActionsSheet(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .height(48.dp)
                     .testTag("cover_sheet_lyrics_btn")
             ) {
                 Icon(Icons.Filled.Lyrics, contentDescription = null, modifier = Modifier.size(18.dp))

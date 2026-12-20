@@ -60,8 +60,8 @@ val Typography = Typography(
     bodyLarge = TextStyle(
         fontFamily = LatoFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
         letterSpacing = 0.2.sp
     ),
     bodyMedium = TextStyle(
@@ -81,8 +81,8 @@ val Typography = Typography(
     labelLarge = TextStyle(
         fontFamily = LexendFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
         letterSpacing = 0.8.sp
     ),
     labelMedium = TextStyle(
@@ -95,8 +95,8 @@ val Typography = Typography(
     labelSmall = TextStyle(
         fontFamily = LexendFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        lineHeight = 14.sp,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
         letterSpacing = 1.sp
     )
 )

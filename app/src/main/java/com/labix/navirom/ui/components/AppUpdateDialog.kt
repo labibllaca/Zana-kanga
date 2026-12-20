@@ -46,6 +46,7 @@ import com.labix.navirom.ui.AppLanguage
 import com.labix.navirom.ui.NaviromStrings
 import com.labix.navirom.update.AppUpdateInfo
 import com.labix.navirom.update.UpdateState
+import com.labix.ui.theme.LocalDsColors
 
 fun formatReleaseDate(isoDate: String): String {
     if (isoDate.isBlank()) return ""
@@ -82,7 +83,7 @@ fun AppUpdateDialog(
                 properties = DialogProperties(usePlatformDefaultWidth = false)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 6.dp,
                     modifier = modifier
@@ -1018,6 +1019,7 @@ fun VinylInstallationDeck(
 
     val primaryColor = MaterialTheme.colorScheme.primary
     val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val dsColors = LocalDsColors.current
 
     Box(
         modifier = modifier
@@ -1037,8 +1039,8 @@ fun VinylInstallationDeck(
         Box(
             modifier = Modifier
                 .size(148.dp)
-                .background(Color(0xFF0F0F12), CircleShape)
-                .border(BorderStroke(2.dp, Color(0xFF2A2A32)), CircleShape),
+                .background(dsColors.borderStrong, CircleShape)
+                .border(BorderStroke(2.dp, dsColors.borderDefault), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             // Spinning Vinyl Disc with Micro-grooves and light reflection
@@ -1052,7 +1054,7 @@ fun VinylInstallationDeck(
 
                 // Vinyl body
                 drawCircle(
-                    color = Color(0xFF141418),
+                    color = dsColors.borderStrong,
                     radius = radius,
                     center = center
                 )
@@ -1135,7 +1137,7 @@ fun VinylInstallationDeck(
                 Box(
                     modifier = Modifier
                         .size(12.dp)
-                        .background(Color(0xFF0F0F12), CircleShape)
+                        .background(dsColors.borderStrong, CircleShape)
                         .border(BorderStroke(1.2.dp, Color.White.copy(alpha = 0.9f)), CircleShape)
                 )
             }
@@ -1154,8 +1156,8 @@ fun VinylInstallationDeck(
                     .background(
                         Brush.radialGradient(
                             listOf(
-                                Color(0xFFB0B4BC),
-                                Color(0xFF4A4E58)
+                                dsColors.borderStrong,
+                                dsColors.borderDefault
                             )
                         ),
                         CircleShape
@@ -1188,14 +1190,14 @@ fun VinylInstallationDeck(
 
                 // Metallic Arm Tube
                 drawLine(
-                    color = Color(0xFFD8DCE4),
+                    color = dsColors.borderStrong,
                     start = Offset(startX, startY),
                     end = Offset(midX, midY),
                     strokeWidth = 3.dp.toPx(),
                     cap = StrokeCap.Round
                 )
                 drawLine(
-                    color = Color(0xFFC0C4CC),
+                    color = dsColors.borderDefault,
                     start = Offset(midX, midY),
                     end = Offset(endX, endY),
                     strokeWidth = 2.5.dp.toPx(),
@@ -1204,14 +1206,14 @@ fun VinylInstallationDeck(
 
                 // Cartridge head
                 drawCircle(
-                    color = Color(0xFF1E2026),
+                    color = dsColors.borderStrong,
                     radius = 4.5.dp.toPx(),
                     center = Offset(endX, endY)
                 )
 
                 // Glowing stylus needle indicator
                 drawCircle(
-                    color = if (isInstalling) Color(0xFF4CAF50) else primaryColor,
+                    color = if (isInstalling) dsColors.statusSuccessStrong else primaryColor,
                     radius = 2.dp.toPx(),
                     center = Offset(endX, endY)
                 )

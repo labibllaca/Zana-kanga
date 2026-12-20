@@ -35,12 +35,17 @@ import com.labix.navirom.diagnostics.AppDiagnostics
 import com.labix.navirom.diagnostics.LogEntry
 import com.labix.navirom.diagnostics.LogLevel
 import com.labix.ui.theme.LatoFamily
+import com.labix.ui.theme.LocalDsColors
+import com.labix.navirom.ui.AppLanguage
+import com.labix.navirom.ui.NaviromStrings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DebugLogsDialog(
-    onDismissRequest: () -> Unit
+    onDismissRequest: () -> Unit,
+    appLanguage: AppLanguage = AppLanguage.ENGLISH
 ) {
+    fun str(key: String): String = NaviromStrings.get(key, appLanguage)
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val logs by AppDiagnostics.logsFlow.collectAsState()
@@ -64,6 +69,7 @@ fun DebugLogsDialog(
         }
     }
 
+    val dsColors = LocalDsColors.current
     val errorCount = remember(logs) { logs.count { it.level == LogLevel.ERROR } }
     val warnCount = remember(logs) { logs.count { it.level == LogLevel.WARN } }
 
@@ -95,12 +101,12 @@ fun DebugLogsDialog(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Diagnostics & Debug Logs",
+                        text = str("debug_title"),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
                 }
                 IconButton(onClick = onDismissRequest) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close")
+                    Icon(Icons.Filled.Close, contentDescription = str("cd_close"))
                 }
             }
 
@@ -111,21 +117,21 @@ fun DebugLogsDialog(
                     .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                BadgeChip("Total: ${logs.size}", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
-                BadgeChip("Errors: $errorCount", Color(0xFFEF5350).copy(alpha = 0.2f), Color(0xFFD32F2F))
-                BadgeChip("Warnings: $warnCount", Color(0xFFFFB74D).copy(alpha = 0.2f), Color(0xFFE65100))
+                BadgeChip(String.format(str("debug_total"), logs.size), MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
+                BadgeChip(String.format(str("debug_errors"), errorCount), dsColors.statusDangerSubtle, dsColors.statusDangerStrong)
+                BadgeChip(String.format(str("debug_warnings"), warnCount), dsColors.statusWarningSubtle, dsColors.statusWarningStrong)
             }
 
             // Search input
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Filter by code, message, or tag...", fontSize = 13.sp) },
+                placeholder = { Text(str("debug_filter_hint"), fontSize = 13.sp) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 trailingIcon = if (searchQuery.isNotEmpty()) {
                     {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Filled.Clear, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Clear, contentDescription = str("debug_clear_search"), modifier = Modifier.size(18.dp))
                         }
                     }
                 } else null,
@@ -146,22 +152,22 @@ fun DebugLogsDialog(
                 FilterChip(
                     selected = selectedFilter == "ALL",
                     onClick = { selectedFilter = "ALL" },
-                    label = { Text("All (${logs.size})", fontSize = 12.sp) }
+                    label = { Text(String.format(str("debug_filter_all"), logs.size), fontSize = 12.sp) }
                 )
                 FilterChip(
                     selected = selectedFilter == "ERROR",
                     onClick = { selectedFilter = "ERROR" },
-                    label = { Text("Errors ($errorCount)", fontSize = 12.sp) }
+                    label = { Text(String.format(str("debug_filter_error"), errorCount), fontSize = 12.sp) }
                 )
                 FilterChip(
                     selected = selectedFilter == "WARN",
                     onClick = { selectedFilter = "WARN" },
-                    label = { Text("Warnings ($warnCount)", fontSize = 12.sp) }
+                    label = { Text(String.format(str("debug_filter_warn"), warnCount), fontSize = 12.sp) }
                 )
                 FilterChip(
                     selected = selectedFilter == "INFO",
                     onClick = { selectedFilter = "INFO" },
-                    label = { Text("Info/Debug", fontSize = 12.sp) }
+                    label = { Text(str("debug_filter_info"), fontSize = 12.sp) }
                 )
             }
 
@@ -183,27 +189,27 @@ fun DebugLogsDialog(
                             val clip = android.content.ClipData.newPlainText("Diagnostics Logs", exported)
                             sysClipboard?.setPrimaryClip(clip)
                         } catch (_: Exception) {}
-                        Toast.makeText(context, "Logs copied to clipboard!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, str("debug_logs_copied"), Toast.LENGTH_SHORT).show()
                     },
                     shape = CircleShape,
                     contentPadding = PaddingValues(0.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
-                    Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy All Logs", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = str("debug_copy_all"), modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
 
                 OutlinedButton(
                     onClick = {
                         AppDiagnostics.clearLogs()
-                        Toast.makeText(context, "Logs cleared", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, str("debug_logs_cleared"), Toast.LENGTH_SHORT).show()
                     },
                     shape = CircleShape,
                     contentPadding = PaddingValues(0.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
-                    Icon(Icons.Outlined.Delete, contentDescription = "Clear Logs", modifier = Modifier.size(20.dp))
+                    Icon(Icons.Outlined.Delete, contentDescription = str("debug_clear_logs"), modifier = Modifier.size(20.dp))
                 }
             }
 
@@ -226,7 +232,7 @@ fun DebugLogsDialog(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "No log entries found",
+                            text = str("debug_no_logs"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.outline
                         )
@@ -241,7 +247,7 @@ fun DebugLogsDialog(
                     contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
                     items(filteredLogs, key = { it.id }) { logItem ->
-                        LogEntryCard(logItem)
+                        LogEntryCard(logItem, ::str)
                     }
                 }
             }
@@ -267,14 +273,15 @@ private fun BadgeChip(text: String, containerColor: Color, textColor: Color) {
 }
 
 @Composable
-private fun LogEntryCard(entry: LogEntry) {
+private fun LogEntryCard(entry: LogEntry, str: (String) -> String) {
     var isExpanded by remember { mutableStateOf(false) }
 
+    val dsColors = LocalDsColors.current
     val (badgeBg, badgeFg) = when (entry.level) {
-        LogLevel.ERROR -> Color(0xFFEF5350).copy(alpha = 0.2f) to Color(0xFFD32F2F)
-        LogLevel.WARN -> Color(0xFFFFB74D).copy(alpha = 0.2f) to Color(0xFFE65100)
-        LogLevel.INFO -> Color(0xFF4FC3F7).copy(alpha = 0.2f) to Color(0xFF0288D1)
-        LogLevel.DEBUG -> Color(0xFFB0BEC5).copy(alpha = 0.2f) to Color(0xFF455A64)
+        LogLevel.ERROR -> dsColors.statusDangerSubtle to dsColors.statusDangerStrong
+        LogLevel.WARN -> dsColors.statusWarningSubtle to dsColors.statusWarningStrong
+        LogLevel.INFO -> dsColors.statusInfoSubtle to dsColors.statusInfoStrong
+        LogLevel.DEBUG -> dsColors.bgSubtle to dsColors.textSecondary
     }
 
     Card(
@@ -351,13 +358,13 @@ private fun LogEntryCard(entry: LogEntry) {
                                 val clip = android.content.ClipData.newPlainText("Log Entry", logText)
                                 sysClipboard?.setPrimaryClip(clip)
                             } catch (_: Exception) {}
-                            Toast.makeText(context, "Log copied!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, str("debug_log_copied"), Toast.LENGTH_SHORT).show()
                         },
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             Icons.Filled.ContentCopy,
-                            contentDescription = "Copy Log",
+                            contentDescription = str("debug_copy_log"),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(14.dp)
                         )
@@ -391,7 +398,7 @@ private fun LogEntryCard(entry: LogEntry) {
                     if (!entry.stackTrace.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = if (isExpanded) "Tap card to hide stack trace" else "Tap card to view stack trace",
+                            text = if (isExpanded) str("debug_hide_stack") else str("debug_view_stack"),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.tertiary
@@ -409,7 +416,7 @@ private fun LogEntryCard(entry: LogEntry) {
                                     text = entry.stackTrace,
                                     fontSize = 10.sp,
                                     fontFamily = LatoFamily,
-                                    color = Color(0xFFE57373)
+                                    color = dsColors.statusDangerStrong
                                 )
                             }
                         }

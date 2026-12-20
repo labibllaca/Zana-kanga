@@ -34,6 +34,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.labix.R
 import com.labix.navirom.data.api.ServerConnectionState
+import com.labix.navirom.data.api.ServerLibraryCategory
 import com.labix.navirom.data.model.DownloadStatus
 import com.labix.navirom.data.model.DualSpeakerMode
 import com.labix.navirom.player.wlan.*
@@ -50,6 +51,7 @@ import com.labix.navirom.ui.screens.*
 import com.labix.navirom.ui.util.RememberShakeDetector
 import com.labix.navirom.ui.SongSortOrder
 import com.labix.ui.theme.AccentEmerald
+import com.labix.ui.theme.LocalDsColors
 import com.labix.navirom.ui.layout.WindowWidthClass
 import com.labix.navirom.ui.layout.windowWidthClass
 import com.labix.navirom.ui.layout.ResponsiveContentFrame
@@ -299,7 +301,35 @@ fun NaviromApp(
         ModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = {
-                // Drawer content
+                LibrariesSidebarContent(
+                    musicFolders = serverState.musicFolders,
+                    selectedMusicFolderIds = serverState.selectedMusicFolderIds,
+                    onSelectMusicFolder = { viewModel.selectMusicFolder(it) },
+                    onToggleMusicFolder = { viewModel.toggleMusicFolder(it) },
+                    onSelectAllMusicFolders = { viewModel.selectAllMusicFolders() },
+                    onDeselectAllMusicFolders = { viewModel.deselectAllMusicFolders() },
+                    localFolders = localFolders,
+                    disabledLocalFolderIds = disabledLocalFolderIds,
+                    onToggleLocalFolder = { viewModel.toggleLocalFolder(it) },
+                    onSelectAllLocalFolders = { viewModel.selectAllLocalFolders() },
+                    onDeselectAllLocalFolders = { viewModel.deselectAllLocalFolders() },
+                    onGoToSettings = {
+                        scope.launch { drawerState.close() }
+                        viewModel.setTab(NaviromTab.SETTINGS)
+                    },
+                    onSyncLibrary = { viewModel.syncLibrary() },
+                    onCloseSidebar = { scope.launch { drawerState.close() } },
+                    wlanSpeakerState = wlanSpeakerState,
+                    onOpenWlanCast = { viewModel.showWlanCastSheet() },
+                    profileName = userName,
+                    serverConnected = serverState.isConnected,
+                    onNavigateToTab = { tab ->
+                        scope.launch { drawerState.close() }
+                        viewModel.setTab(tab)
+                    },
+                    currentTab = currentTab,
+                    str = ::str
+                )
             }
         ) {
             Scaffold(
@@ -311,6 +341,7 @@ fun NaviromApp(
                             onOpenSettings = { viewModel.setTab(NaviromTab.SETTINGS) },
                             onCloseApp = { showExitDialog = true },
                             onOpenSidebar = { scope.launch { drawerState.open() } },
+                            appLanguage = appLanguage,
                         )
                     }
                 },
@@ -326,7 +357,7 @@ fun NaviromApp(
                 ) {
                     val widthClass = windowWidthClass(maxWidth)
                     Row(modifier = Modifier.fillMaxSize()) {
-                        if (widthClass == WindowWidthClass.EXPANDED && pagerState.currentPage != 0) {
+                        if (widthClass != WindowWidthClass.COMPACT && pagerState.currentPage != 0) {
                             ResponsivePrimaryNavigation(
                                 selectedTab = currentTab,
                                 onTabSelected = viewModel::setTab,
@@ -338,6 +369,13 @@ fun NaviromApp(
                         }
 
                         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            val showBottomNav = widthClass == WindowWidthClass.COMPACT && pagerState.currentPage != 0
+                            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(bottom = if (showBottomNav) 80.dp + navBarBottom else 0.dp)
+                            ) {
                             HorizontalPager(
                                 state = pagerState,
                                 modifier = Modifier.fillMaxSize()
@@ -446,11 +484,12 @@ fun NaviromApp(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .navigationBarsPadding()
+                                .then(if (showBottomNav) Modifier else Modifier.navigationBarsPadding())
                                 .padding(bottom = 6.dp)
                         ) {
                             MiniPlayerBar(
                                 playbackState = playbackState,
+                                appLanguage = appLanguage,
                                 onExpandPlayer = {
                                     scope.launch {
                                         pagerState.animateScrollToPage(0)
@@ -461,6 +500,17 @@ fun NaviromApp(
                                 onPrevious = { viewModel.previous() }
                             )
                         }
+                            }
+                            }
+                            if (showBottomNav) {
+                                CompactPrimaryNavigation(
+                                    selectedTab = currentTab,
+                                    onTabSelected = viewModel::setTab,
+                                    appLanguage = appLanguage,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .navigationBarsPadding()
+                                )
                             }
                         }
                     }
@@ -602,7 +652,10 @@ fun AppTopBar(
     onOpenSettings: () -> Unit,
     onCloseApp: () -> Unit,
     onOpenSidebar: (() -> Unit)? = null,
+    appLanguage: AppLanguage = AppLanguage.ENGLISH,
 ) {
+    fun str(key: String): String = NaviromStrings.get(key, appLanguage)
+    val dsColors = LocalDsColors.current
     Surface(
         color = MaterialTheme.colorScheme.background,
         modifier = Modifier.fillMaxWidth()
@@ -611,21 +664,21 @@ fun AppTopBar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
             ) {
                 if (onOpenSidebar != null) {
                     IconButton(
                         onClick = onOpenSidebar,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .align(Alignment.CenterStart)
                             .testTag("open_sidebar_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Menu,
-                            contentDescription = "Menu",
+                            contentDescription = str("cd_menu"),
                             tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
@@ -648,14 +701,40 @@ fun AppTopBar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
+                        onClick = onOpenSearch,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("open_search_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = str("tab_search"),
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("open_settings_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = str("tab_settings"),
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    IconButton(
                         onClick = onCloseApp,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .testTag("close_app_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "Close",
+                            contentDescription = str("cd_close"),
                             tint = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.size(20.dp)
                         )
@@ -665,7 +744,7 @@ fun AppTopBar(
 
             HorizontalDivider(
                 thickness = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant
+                color = dsColors.borderSubtle
             )
         }
     }
@@ -688,6 +767,8 @@ fun TabContent(
     val userName by viewModel.userName.collectAsStateWithLifecycle()
 
     val librarySubTab by viewModel.librarySubTab.collectAsStateWithLifecycle()
+    val serverLibraryBrowseState by viewModel.serverLibraryBrowseState.collectAsStateWithLifecycle()
+    val combinedServerSearchState by viewModel.combinedServerSearchState.collectAsStateWithLifecycle()
     val selectedAlbumId by viewModel.selectedAlbumId.collectAsStateWithLifecycle()
     val selectedPlaylistId by viewModel.selectedPlaylistId.collectAsStateWithLifecycle()
     val selectedArtistId by viewModel.selectedArtistId.collectAsStateWithLifecycle()
@@ -845,6 +926,13 @@ fun TabContent(
                         onDeselectAllLocalFolders = { viewModel.deselectAllLocalFolders() },
                         isScanningLocalAudio = isScanningLocalAudio,
                         onScanLocalAudio = { viewModel.scanLocalAudio() },
+                        serverLibraryState = serverLibraryBrowseState,
+                        combinedServerSearchState = combinedServerSearchState,
+                        onOpenServerLibrary = viewModel::openServerLibrary,
+                        onLoadMoreServerLibrary = viewModel::loadMoreServerLibrary,
+                        onRetryServerLibrary = viewModel::retryServerLibrary,
+                        onSearchCombinedServerSongs = viewModel::searchCombinedServerSongs,
+                        onLoadMoreCombinedServerSongs = viewModel::loadMoreCombinedServerSongs,
                         onOpenNfcStickers = viewModel::openNfcStickers
                     )
             }

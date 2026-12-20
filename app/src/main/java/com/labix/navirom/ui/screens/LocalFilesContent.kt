@@ -578,7 +578,7 @@ private fun LocalFoldersView(
                                     haptics.click()
                                     if (allLocalSelected) onDeselectAllLocalFolders() else onSelectAllLocalFolders()
                                 },
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.size(48.dp),
                                 contentPadding = PaddingValues(0.dp)
                             ) {
                                 Surface(
@@ -608,7 +608,7 @@ private fun LocalFoldersView(
                                 onRequestLocalScan()
                             },
                             enabled = !isScanningLocalAudio,
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Surface(
                                 shape = CircleShape,
@@ -862,7 +862,7 @@ private fun LocalFoldersView(
                                         },
                                         shape = CircleShape,
                                         modifier = Modifier
-                                            .size(32.dp)
+                                            .size(48.dp)
                                             .testTag("local_folder_play_next_${folder.id.hashCode()}"),
                                         colors = ButtonDefaults.filledTonalButtonColors(
                                             containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
@@ -1024,7 +1024,7 @@ private fun LocalSongsView(
                                 onClick = { onPlayAll(songs) },
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.size(38.dp).testTag("songs_play_all_btn")
+                                modifier = Modifier.size(48.dp).testTag("songs_play_all_btn")
                             ) {
                                 Icon(
                                     Icons.Filled.PlayArrow,
@@ -1037,7 +1037,7 @@ private fun LocalSongsView(
                                 onClick = { onShuffleAll(songs) },
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.size(38.dp).testTag("songs_shuffle_all_btn")
+                                modifier = Modifier.size(48.dp).testTag("songs_shuffle_all_btn")
                             ) {
                                 Icon(
                                     Icons.Filled.Shuffle,
@@ -1061,7 +1061,7 @@ private fun LocalSongsView(
                                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                                 ),
-                                modifier = Modifier.size(38.dp).testTag("songs_smart_shuffle_btn")
+                                modifier = Modifier.size(48.dp).testTag("songs_smart_shuffle_btn")
                             ) {
                                 Icon(
                                     Icons.Filled.AutoAwesome,

@@ -216,7 +216,7 @@ fun MusicFoldersScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.SwapHoriz,
-                                    contentDescription = "Switch Directory",
+                                    contentDescription = NaviromStrings.get("cd_switch_directory", appLanguage),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -400,7 +400,7 @@ fun MusicFoldersScreen(
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Filled.Clear, contentDescription = "Clear")
+                                Icon(Icons.Filled.Clear, contentDescription = NaviromStrings.get("cd_clear", appLanguage))
                             }
                         }
                     },
