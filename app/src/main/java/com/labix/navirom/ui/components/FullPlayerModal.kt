@@ -84,6 +84,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.labix.navirom.player.AudioWaveformExtractor
 import com.labix.navirom.player.DeviceAdminManager
 import com.labix.navirom.player.SecureSettingsManager
 import com.labix.navirom.ui.components.SecureSettingsAssistantDialog
@@ -167,6 +168,7 @@ fun FullPlayerModal(
     queueIndex: Int = 0,
     queueSize: Int = 0,
     lyricsData: LyricsData = LyricsData(),
+    resolveStreamUrl: (String) -> String = { it },
     appLanguage: AppLanguage = AppLanguage.ENGLISH,
     isVinylEffectEnabled: Boolean = false,
     sleepTimerOptions: SleepTimerOptions = SleepTimerOptions(),
@@ -320,6 +322,12 @@ fun FullPlayerModal(
     var showFolderPicker by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
+    var waveform by remember(track.id) { mutableStateOf<List<Float>?>(null) }
+    val latestResolveStreamUrl by rememberUpdatedState(resolveStreamUrl)
+    LaunchedEffect(track.id, track.localFilePath, track.path, track.streamUrl) {
+        waveform = null
+        waveform = AudioWaveformExtractor.load(context, track, latestResolveStreamUrl)
+    }
     val deviceAdminManager = remember(context) { DeviceAdminManager(context) }
     var isDeviceAdminActive by remember(showSleepTimerDialog) {
         mutableStateOf(deviceAdminManager.isActive())
@@ -2926,24 +2934,22 @@ fun FullPlayerModal(
 
                             Spacer(modifier = Modifier.height(18.dp))
 
-                            // Seekbar
-                            Slider(
-                                value = currentPosMs.toFloat(),
-                                onValueChange = {
+                            // Waveform seekbar of the current song
+                            WaveformSeekBar(
+                                waveform = waveform,
+                                currentPositionMs = currentPosMs,
+                                durationMs = totalDurationMs,
+                                activeColor = textOnCard,
+                                inactiveColor = textMutedOnCard.copy(alpha = 0.35f),
+                                onPositionChange = { positionMs ->
                                     isDraggingSlider = true
-                                    dragPositionMs = it.toLong()
+                                    dragPositionMs = positionMs
                                 },
-                                onValueChangeFinished = {
+                                onPositionChangeFinished = { positionMs ->
                                     isDraggingSlider = false
-                                    onSeekTo(dragPositionMs)
+                                    onSeekTo(positionMs)
                                 },
-                                valueRange = 0f..(totalDurationMs.toFloat().takeIf { it > 0f } ?: 100f),
-                                colors = SliderDefaults.colors(
-                                    thumbColor = textOnCard,
-                                    activeTrackColor = textOnCard,
-                                    inactiveTrackColor = Color(0xFFE0E0E0)
-                                ),
-                                modifier = Modifier.fillMaxWidth().height(24.dp)
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -3180,24 +3186,6 @@ fun FullPlayerModal(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Spacer(modifier = Modifier.width(8.dp))
-
-                        // Group 1: Lyrics Mic Button
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clickable {
-                                    haptics.toggle()
-                                    viewMode = PlayerViewMode.LYRICS
-                                }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Filled.Mic, contentDescription = NaviromStrings.get("cd_lyrics", appLanguage), tint = MaterialTheme.colorScheme.onPrimary)
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(12.dp))
 
                         // Group 2: Context Cluster (Artist & Album)
                         Surface(
@@ -3439,6 +3427,7 @@ fun FullPlayerModal(
                 FullPlayerLyricsView(
                     playbackState = playbackState,
                     track = track,
+                    waveform = waveform,
                     lyricsData = lyricsData,
                     appLanguage = appLanguage,
                     isDark = isDark,
@@ -3472,6 +3461,7 @@ fun FullPlayerModal(
 private fun FullPlayerLyricsView(
         playbackState: PlaybackState,
         track: NaviromTrack,
+        waveform: List<Float>?,
         lyricsData: LyricsData,
         appLanguage: AppLanguage,
         isDark: Boolean,
@@ -4170,23 +4160,21 @@ private fun FullPlayerLyricsView(
                     }
                 }
 
-                Slider(
-                    value = currentPosMs.toFloat(),
-                    onValueChange = {
+                WaveformSeekBar(
+                    waveform = waveform,
+                    currentPositionMs = currentPosMs,
+                    durationMs = totalDurationMs,
+                    activeColor = textOnCard,
+                    inactiveColor = textMutedOnCard.copy(alpha = 0.35f),
+                    onPositionChange = { positionMs ->
                         isDraggingSlider = true
-                        dragPositionMs = it.toLong()
+                        dragPositionMs = positionMs
                     },
-                    onValueChangeFinished = {
+                    onPositionChangeFinished = { positionMs ->
                         isDraggingSlider = false
-                        onSeekTo(dragPositionMs)
+                        onSeekTo(positionMs)
                     },
-                    valueRange = 0f..(totalDurationMs.toFloat().takeIf { it > 0f } ?: 100f),
-                    colors = SliderDefaults.colors(
-                        thumbColor = textOnCard,
-                        activeTrackColor = textOnCard,
-                        inactiveTrackColor = textMutedOnCard
-                    ),
-                    modifier = Modifier.weight(1f).padding(horizontal = 16.dp)
+                    modifier = Modifier.weight(1f).padding(horizontal = 16.dp).height(48.dp)
                 )
 
                 Surface(

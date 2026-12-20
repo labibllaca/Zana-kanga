@@ -390,6 +390,7 @@ fun NaviromApp(
                                         queueIndex = queueIndex,
                                         queueSize = queue.size,
                                         lyricsData = currentLyrics,
+                                        resolveStreamUrl = { viewModel.resolveStreamUrl(it) },
                                         appLanguage = appLanguage,
                                         isVinylEffectEnabled = isVinylEffectEnabled,
                                          sleepTimerOptions = sleepTimerOptions,

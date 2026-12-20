@@ -2612,6 +2612,8 @@ class NaviromViewModel(application: Application) : AndroidViewModel(application)
         playerController.seekTo(positionMs)
     }
 
+    fun resolveStreamUrl(url: String): String = subsonicClient.resolveUrl(url)
+
     fun setRepeatMode(mode: RepeatMode) {
         playerController.setRepeatMode(mode)
     }

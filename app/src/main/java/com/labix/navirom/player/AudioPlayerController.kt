@@ -478,7 +478,8 @@ class AudioPlayerController(
                 scope.launch {
                     next()
                 }
-            }
+            },
+            playbackStateProvider = { _playbackState.value }
         )
     }
 

@@ -6,10 +6,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import com.labix.navirom.data.lyrics.LyricsData
 import com.labix.navirom.data.model.DownloadStatus
 import com.labix.navirom.data.model.NaviromTrack
@@ -65,7 +66,7 @@ class FullPlayerLyricsLocalizationTest {
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("Lyrics").performClick()
+        composeRule.onNodeWithTag("full_player_modal").performTouchInput { swipeUp() }
         composeRule.waitForIdle()
     }
 }

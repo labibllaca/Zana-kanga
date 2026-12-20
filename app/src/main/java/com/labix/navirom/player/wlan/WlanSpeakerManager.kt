@@ -6,6 +6,7 @@ import android.os.Build
 import android.util.Log
 import com.labix.navirom.data.cache.OfflineDownloadManager
 import com.labix.navirom.data.model.NaviromTrack
+import com.labix.navirom.data.model.PlaybackState
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,7 +19,8 @@ class WlanSpeakerManager(
     private val urlResolverProvider: () -> ((String) -> String)?,
     private val currentTrackProvider: () -> NaviromTrack?,
     private val currentQueueProvider: () -> List<NaviromTrack>,
-    private val onTrackEndedOnSpeaker: () -> Unit
+    private val onTrackEndedOnSpeaker: () -> Unit,
+    private val playbackStateProvider: () -> PlaybackState? = { null }
 ) {
     companion object {
         private const val TAG = "WlanSpeakerManager"
@@ -32,7 +34,8 @@ class WlanSpeakerManager(
         downloadManager = downloadManager,
         urlResolverProvider = urlResolverProvider,
         currentTrackProvider = currentTrackProvider,
-        currentQueueProvider = currentQueueProvider
+        currentQueueProvider = currentQueueProvider,
+        playbackStateProvider = playbackStateProvider
     )
 
     private val _wlanState = MutableStateFlow(WlanSpeakerState())

@@ -36,7 +36,7 @@ class PlayerMiniLyricPositionTest {
 
         val lyric = composeRule.onNodeWithText("Centered sample lyric").fetchSemanticsNode().boundsInRoot
         val controls = composeRule.onNodeWithContentDescription("Repeat").fetchSemanticsNode().boundsInRoot
-        val bottomActions = composeRule.onNodeWithContentDescription("Lyrics").fetchSemanticsNode().boundsInRoot
+        val bottomActions = composeRule.onNodeWithContentDescription("Sleep Timer").fetchSemanticsNode().boundsInRoot
         val midpoint = (controls.center.y + bottomActions.center.y) / 2f
 
         assertTrue("Mini lyric should sit between controls and bottom actions", kotlin.math.abs(lyric.center.y - midpoint) < 32f)
